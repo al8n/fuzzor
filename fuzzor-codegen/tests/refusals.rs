@@ -1,0 +1,193 @@
+//! What is refused, and how it is said.
+
+use fuzzor_codegen::{
+  layers::{Layer, Recursive, Scope},
+  model::{Arg, Body, By, Field, Fields, Item, Make, Paths, Rules, Through, Variant},
+  quickcheck,
+};
+use syn::{Generics, Ident, Type, parse_quote};
+
+fn field(ty: Type, generics: &Generics) -> Field {
+  let name: Ident = parse_quote!(Node);
+  Field::new(Layer::read(
+    &ty,
+    &Scope {
+      name: Some(&name),
+      generics: Some(generics),
+      recursive: Recursive::Inferred,
+    },
+  ))
+}
+
+fn of(generics: Generics, body: Body) -> Result<String, String> {
+  let item = Item::new(parse_quote!(Node), generics, body, Paths::default());
+  quickcheck::expand(&item)
+    .map(|code| code.to_string())
+    .map_err(|error| error.to_string())
+}
+
+fn with(ty: Type, rules: Rules) -> Result<String, String> {
+  let mut field = field(ty, &Generics::default());
+  field.rules = rules;
+  of(
+    Generics::default(),
+    Body::Struct(Fields::Unnamed(vec![field])),
+  )
+}
+
+fn variants(types: Vec<Vec<Type>>) -> Result<String, String> {
+  let variants = types.into_iter().enumerate().map(|(i, types)| {
+    let fields = types.into_iter().map(|ty| field(ty, &Generics::default()));
+    Variant::new(
+      quote::format_ident!("V{i}"),
+      Fields::Unnamed(fields.collect()),
+    )
+  });
+  of(Generics::default(), Body::Enum(variants.collect()))
+}
+
+#[track_caller]
+fn refused(result: Result<String, String>, says: &str) {
+  let error = result.expect_err("this should be refused");
+  assert!(error.contains(says), "{error}");
+}
+
+fn range() -> Rules {
+  Rules {
+    range: Some(Arg::Expr(parse_quote!(0..9))),
+    ..Rules::default()
+  }
+}
+
+fn len(len: syn::Expr) -> Rules {
+  Rules {
+    len: Some(Arg::Expr(len)),
+    ..Rules::default()
+  }
+}
+
+#[test]
+fn a_type_without_an_end() {
+  let none = Rules::default();
+  refused(with(parse_quote!(Box<Node>), none.clone()), "without end");
+  refused(
+    with(parse_quote!((u8, [Arc<Node>; 2])), none.clone()),
+    "without end",
+  );
+  assert!(with(parse_quote!(Vec<Box<Node>>), none.clone()).is_ok());
+  assert!(with(parse_quote!((u8, Option<Box<Node>>)), none).is_ok());
+
+  let (itself, list): (Type, Type) = (parse_quote!(Box<Node>), parse_quote!(Vec<Node>));
+  refused(
+    variants(vec![
+      vec![itself.clone()],
+      vec![list.clone(), itself.clone()],
+    ]),
+    "every variant of `Node`",
+  );
+  assert!(variants(vec![vec![itself.clone()], vec![list]]).is_ok());
+  assert!(variants(vec![vec![itself], vec![]]).is_ok());
+  refused(variants(vec![]), "no variant to make");
+}
+
+#[test]
+fn words_on_what_they_do_not_speak_of() {
+  refused(
+    with(parse_quote!(Vec<u8>), range()),
+    "`range` speaks of a number",
+  );
+  refused(
+    with(parse_quote!(Option<u8>), len(parse_quote!(0..3))),
+    "`len` speaks of a list",
+  );
+  let each = || Rules {
+    each: Some(Box::new(range())),
+    ..Rules::default()
+  };
+  refused(with(parse_quote!(u8), each()), "`each` speaks of");
+  refused(
+    with(parse_quote!(BTreeMap<u8, u8>), each()),
+    "`each` speaks of",
+  );
+  refused(
+    with(parse_quote!(Vec<String>), each()),
+    "`range` speaks of a number",
+  );
+  let key = Rules {
+    key: Some(Box::new(range())),
+    ..Rules::default()
+  };
+  refused(
+    with(parse_quote!(Vec<u8>), key),
+    "`key` and `value` speak of a map",
+  );
+  let made = Rules {
+    make: Make::Default,
+    ..range()
+  };
+  refused(with(parse_quote!(u8), made), "inside `from(type = .., ..)`");
+}
+
+#[test]
+fn lengths_that_cannot_hold() {
+  refused(
+    with(parse_quote!(Vec<Node>), len(parse_quote!(1..=3))),
+    "let `len` begin at 0",
+  );
+  assert!(with(parse_quote!(Vec<Node>), len(parse_quote!(0..=3))).is_ok());
+  assert!(with(parse_quote!(Vec<u8>), len(parse_quote!(1..=3))).is_ok());
+  refused(
+    with(parse_quote!(ArrayVec<u8, 4>), Rules::default()),
+    "say how many to make: `len = 0..=N`",
+  );
+}
+
+#[test]
+fn a_function_whose_source_is_not_known() {
+  let map = |source| Rules {
+    make: Make::Through(Box::new(Through {
+      source,
+      by: By::Map(Arg::Path(parse_quote!(wrap))),
+    })),
+    ..Rules::default()
+  };
+  let generics: Generics = parse_quote!(<T>);
+  let built = |rules| {
+    let mut field = field(parse_quote!(Wrap<T>), &generics);
+    field.rules = rules;
+    of(generics.clone(), Body::Struct(Fields::Unnamed(vec![field])))
+  };
+  refused(
+    built(map(None)),
+    "write `from(type = .., map = ..)`, or `bound`",
+  );
+  let scope = Scope {
+    generics: Some(&generics),
+    ..Scope::default()
+  };
+  let source = Layer::read(&parse_quote!(T), &scope);
+  let code = built(map(Some((source, Rules::default())))).unwrap();
+  assert!(
+    code.contains("T : :: fuzzor :: quickcheck :: Arbitrary"),
+    "{code}"
+  );
+}
+
+#[test]
+fn bounds_come_from_the_leaves() {
+  let generics: Generics = parse_quote!(<T>);
+  let code = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![
+      field(parse_quote!(Vec<(T, Node<T>)>), &generics),
+      field(parse_quote!(Option<Box<Node<T>>>), &generics),
+    ])),
+  )
+  .unwrap();
+  assert!(
+    code.contains(
+      "where Self : :: core :: clone :: Clone + 'static , T : :: fuzzor :: quickcheck :: Arbitrary {"
+    ),
+    "{code}"
+  );
+}
