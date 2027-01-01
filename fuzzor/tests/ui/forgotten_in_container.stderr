@@ -1,0 +1,18 @@
+error[E0080]: evaluation panicked: the type of a `recursive` field hands no share on: in that type, mark the field that leads back here `recursive` too
+ --> tests/ui/forgotten_in_container.rs:8:17
+  |
+8 | #[derive(Clone, QuickcheckArbitrary)]
+  |                 ^^^^^^^^^^^^^^^^^^^ evaluation of `_::_` failed inside this call
+  |
+note: inside `fuzzor::__private::cycle::check_share`
+ --> $RUST/core/src/panic.rs
+  |
+  = note: the failure occurred here
+  |
+ ::: src/__private/cycle.rs
+  |
+  | /   assert!(
+  | |     takes,
+  | |     "the type of a `recursive` field hands no share on: in that type, mark the field that leads back here `recursive` too"
+  | |   );
+  | |___- in this macro invocation
