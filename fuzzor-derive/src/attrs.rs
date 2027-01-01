@@ -161,9 +161,10 @@ fn parse_field_attrs(attrs: &[Attribute]) -> syn::Result<FieldSpec> {
         }
         out.default = true;
       } else {
-        return Err(meta.error(
-          "unknown field attribute; expected `with`, `arbitrary`, `shrink`, or `default`",
-        ));
+        return Err(
+          meta
+            .error("unknown field attribute; expected `with`, `arbitrary`, `shrink`, or `default`"),
+        );
       }
       Ok(())
     })?;
@@ -202,9 +203,10 @@ fn parse_variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantSpec> {
         let lit: syn::LitStr = meta.value()?.parse()?;
         out.shrink = Some(parse_path(&lit)?);
       } else {
-        return Err(meta.error(
-          "unknown variant attribute; expected `skip`, `with`, `arbitrary`, or `shrink`",
-        ));
+        return Err(
+          meta
+            .error("unknown variant attribute; expected `skip`, `with`, `arbitrary`, or `shrink`"),
+        );
       }
       Ok(())
     })?;

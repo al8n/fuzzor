@@ -597,8 +597,15 @@ fn enum_shrink(
       let pattern = variant_wildcard_pattern(name, vname, &variant.fields);
       quote!(#pattern => { #empty } , )
     } else {
-      let (pattern, body) =
-        variant_shrink(name, vname, &variant.fields, &vattrs.fields, hyg, box_ty, qc);
+      let (pattern, body) = variant_shrink(
+        name,
+        vname,
+        &variant.fields,
+        &vattrs.fields,
+        hyg,
+        box_ty,
+        qc,
+      );
       quote!(#pattern => { #body } , )
     };
 
@@ -771,7 +778,13 @@ mod tests {
     };
     let tokens = expand_derive(&input, &spec, Some(BoxDefault::Std)).unwrap();
     let text = tokens.to_string();
-    assert!(text.contains("impl :: quickcheck :: Arbitrary for Point"), "{text}");
-    assert!(!text.contains("fuzzor") && !text.contains("quickcheck_richderive"), "{text}");
+    assert!(
+      text.contains("impl :: quickcheck :: Arbitrary for Point"),
+      "{text}"
+    );
+    assert!(
+      !text.contains("fuzzor") && !text.contains("quickcheck_richderive"),
+      "{text}"
+    );
   }
 }
