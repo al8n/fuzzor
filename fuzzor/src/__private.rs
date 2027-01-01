@@ -9,6 +9,8 @@ pub mod arbitrary;
 pub mod proptest;
 #[cfg(feature = "quickcheck")]
 pub mod quickcheck;
+#[cfg(feature = "rand_0_10")]
+pub mod rand;
 
 /// What a fallible way from one value to another returns.
 pub trait Tried<T> {

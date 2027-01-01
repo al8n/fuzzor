@@ -535,8 +535,9 @@ pub(crate) struct Cycle {
   pub(crate) inside: TokenStream,
 }
 
-/// Replaces `Self` with the type's own name and parameters in code written outside an `impl`.
-fn replace_self(tokens: TokenStream, itself: &TokenStream) -> TokenStream {
+/// Replaces `Self` with the type's own name and parameters in code written outside an `impl` for
+/// the type itself.
+pub(crate) fn replace_self(tokens: TokenStream, itself: &TokenStream) -> TokenStream {
   tokens
     .into_iter()
     .flat_map(|tree| match tree {

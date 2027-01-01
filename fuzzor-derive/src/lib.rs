@@ -83,6 +83,17 @@ pub fn derive_proptest_arbitrary(input: TokenStream) -> TokenStream {
     .into()
 }
 
+/// Writes `rand::distr::Distribution` for `fuzzor::Budget` and `rand::distr::StandardUniform` for
+/// a struct or an enum.
+#[proc_macro_derive(RandDistribution)]
+pub fn derive_rand_distribution(input: TokenStream) -> TokenStream {
+  let input = parse_macro_input!(input as DeriveInput);
+  item::read_plain(&input)
+    .and_then(|item| fuzzor_codegen::rand::expand(&item))
+    .unwrap_or_else(Error::into_compile_error)
+    .into()
+}
+
 /// Derive a native `quickcheck::Arbitrary` implementation (`#[quickcheck(...)]`) that names
 /// `quickcheck` alone, and no runtime part.
 #[proc_macro_derive(StandaloneQuickcheckArbitrary, attributes(quickcheck))]

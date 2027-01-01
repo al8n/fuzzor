@@ -75,6 +75,30 @@ pub struct Arbitrary;
 /// ```
 pub struct Proptest;
 
+#[cfg_attr(
+  all(feature = "rand_0_10", any(feature = "std", feature = "alloc")),
+  doc = "```compile_fail,E0391"
+)]
+#[cfg_attr(
+  not(all(feature = "rand_0_10", any(feature = "std", feature = "alloc"))),
+  doc = "```ignore"
+)]
+/// use fuzzor::{
+///   RandDistribution,
+///   rand::{RngExt, SeedableRng, rngs::SmallRng},
+/// };
+///
+/// #[derive(RandDistribution)]
+/// struct A(Vec<B>);
+///
+/// #[derive(RandDistribution)]
+/// struct B(Box<A>);
+///
+/// let mut rng = SmallRng::seed_from_u64(0);
+/// let _: A = rng.random();
+/// ```
+pub struct Rand;
+
 /// Asks a type of which nobody knows whether it has a [`Cycle`]: where it has one, the inherent
 /// items win over those of [`Foreign`].
 pub struct Probe<L, T: ?Sized>(PhantomData<L>, PhantomData<T>);

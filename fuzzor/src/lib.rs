@@ -45,6 +45,9 @@ pub use ::proptest;
 #[cfg(feature = "quickcheck")]
 #[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
 pub use ::quickcheck;
+#[cfg(feature = "rand_0_10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rand_0_10")))]
+pub use ::rand;
 #[cfg(feature = "arbitrary")]
 #[cfg_attr(docsrs, doc(cfg(feature = "arbitrary")))]
 pub use fuzzor_derive::ArbitraryArbitrary;
@@ -57,16 +60,22 @@ pub use fuzzor_derive::ProptestArbitrary;
 #[cfg(feature = "quickcheck")]
 #[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
 pub use fuzzor_derive::QuickcheckArbitrary;
+#[cfg(feature = "rand_0_10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rand_0_10")))]
+pub use fuzzor_derive::RandDistribution;
 #[doc(hidden)]
 pub use fuzzor_derive::StandaloneQuickcheckArbitrary as __StandaloneQuickcheckArbitrary;
 #[doc(hidden)]
 pub use fuzzor_derive::quickcheck as __quickcheck_macro;
 pub use fuzzor_derive::quickcheck;
 
-#[cfg(any(feature = "quickcheck", feature = "proptest"))]
+#[cfg(any(feature = "quickcheck", feature = "proptest", feature = "rand_0_10"))]
 mod budget;
-#[cfg(any(feature = "quickcheck", feature = "proptest"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "quickcheck", feature = "proptest"))))]
+#[cfg(any(feature = "quickcheck", feature = "proptest", feature = "rand_0_10"))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(any(feature = "quickcheck", feature = "proptest", feature = "rand_0_10")))
+)]
 pub use budget::Budget;
 
 #[doc(hidden)]

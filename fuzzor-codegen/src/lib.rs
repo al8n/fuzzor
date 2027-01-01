@@ -15,5 +15,6 @@ pub mod layers;
 pub mod model;
 pub mod proptest;
 pub mod quickcheck;
+pub mod rand;
 mod recursion;
 pub mod test_attr;
