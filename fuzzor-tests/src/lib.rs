@@ -4,6 +4,54 @@
 
 include!(concat!(env!("OUT_DIR"), "/words.rs"));
 
+pub mod arbitrary_words {
+  use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque},
+  };
+
+  use super::{ArrayVec, Even, ThinVec};
+
+  pub mod other {
+    #[derive(Clone, Debug, PartialEq, fuzzor::ArbitraryArbitrary)]
+    pub struct Same {
+      pub n: u8,
+    }
+  }
+
+  pub type Several<T> = Vec<T>;
+
+  pub fn hello(_: &mut fuzzor::arbitrary::Unstructured<'_>) -> fuzzor::arbitrary::Result<String> {
+    Ok("hello".into())
+  }
+
+  pub fn limits() -> std::ops::RangeInclusive<i64> {
+    -20..=-10
+  }
+
+  pub fn seven() -> u8 {
+    7
+  }
+
+  pub fn ordered((a, b): (u32, u32)) -> (u32, u32) {
+    (a.min(b), a.max(b))
+  }
+
+  /// Always refuses `TryFrom<u8>`.
+  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+  pub struct NeverFrom(pub u8);
+
+  impl TryFrom<u8> for NeverFrom {
+    type Error = ();
+
+    fn try_from(_: u8) -> Result<Self, ()> {
+      Err(())
+    }
+  }
+
+  include!(concat!(env!("OUT_DIR"), "/arbitrary_words.rs"));
+}
+
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 use fuzzor::quickcheck::Gen;

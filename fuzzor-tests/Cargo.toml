@@ -8,7 +8,7 @@ description = "Runs what fuzzor-codegen writes for models that a build script fi
 publish = false
 
 [dependencies]
-fuzzor = { workspace = true, features = ["std", "quickcheck"] }
+fuzzor = { workspace = true, features = ["std", "quickcheck", "arbitrary"] }
 
 [build-dependencies]
 fuzzor-codegen.workspace = true
