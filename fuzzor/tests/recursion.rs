@@ -536,3 +536,22 @@ fn single_letter_const_generic_argument_compiles() {
   let packet = Packet::arbitrary(&mut g);
   assert_eq!(packet.0.0.len(), N);
 }
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct FolderSelf(Page<Self>);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct FolderSelfMarked(#[quickcheck(recursive)] Page<Self>);
+
+#[test]
+fn self_inside_container_compiles_outside_impl() {
+  on_a_small_stack(|| {
+    let mut g = Gen::from_size_and_seed(40, 1);
+    for _ in 0..100 {
+      let a = FolderSelf::arbitrary(&mut g);
+      let _ = a.shrink().take(5).count();
+      let b = FolderSelfMarked::arbitrary(&mut g);
+      let _ = b.shrink().take(5).count();
+    }
+  });
+}

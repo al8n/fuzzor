@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use proc_macro2::TokenStream;
+use proc_macro2::{TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::{Error, Expr, ExprLit, ExprRange, Lit, Member, Type};
 
@@ -478,12 +478,16 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
     quote!(#(#rt::cycle::check_share(#named);)*)
   };
   let (beside, inside) = if plain {
-    let beside = quote! {
-      const _: () = {
-        let () = <#name as #rt::cycle::Cycle<#rt::cycle::#marker>>::MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE;
-        #checks
-      };
-    };
+    let itself = quote!(#name #ty_generics);
+    let beside = replace_self(
+      quote! {
+        const _: () = {
+          let () = <#name as #rt::cycle::Cycle<#rt::cycle::#marker>>::MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE;
+          #checks
+        };
+      },
+      &itself,
+    );
     (beside, TokenStream::new())
   } else {
     let inside = quote! {
@@ -521,6 +525,23 @@ pub(crate) struct Cycle {
   /// To stand inside the function that makes a value: what can only be asked when the parameters
   /// are known.
   pub(crate) inside: TokenStream,
+}
+
+/// Replaces `Self` with the type's own name and parameters in code written outside an `impl`.
+fn replace_self(tokens: TokenStream, itself: &TokenStream) -> TokenStream {
+  tokens
+    .into_iter()
+    .flat_map(|tree| match tree {
+      TokenTree::Ident(ident) if ident == "Self" => itself.clone().into_iter().collect(),
+      TokenTree::Group(group) => {
+        let mut rebuilt =
+          proc_macro2::Group::new(group.delimiter(), replace_self(group.stream(), itself));
+        rebuilt.set_span(group.span());
+        vec![TokenTree::Group(rebuilt)]
+      }
+      other => vec![other],
+    })
+    .collect()
 }
 
 /// The types that no share is handed to.

@@ -296,3 +296,16 @@ fn library_group_bounds_count_when_checking_fields() {
     "{code}"
   );
 }
+
+#[test]
+fn self_is_replaced_in_const_checks_outside_impl() {
+  let mut f = field(parse_quote!(Page<Self>), &Generics::default());
+  f.recursive = true;
+  let code = of(Generics::default(), Body::Struct(Fields::Unnamed(vec![f]))).unwrap();
+  let check_pos = code.find("check_share").expect("missing check_share");
+  let check_slice = &code[check_pos..];
+  let end = check_slice.find(';').expect("missing semicolon");
+  let check_stmt = &check_slice[..end];
+  assert!(check_stmt.contains("Page < Node >"), "{check_stmt}");
+  assert!(!check_stmt.contains("Self"), "{check_stmt}");
+}
