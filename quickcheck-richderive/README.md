@@ -27,8 +27,9 @@ buffers, this derive produces a genuine quickcheck impl that calls
 
 The generated code refers to `quickcheck` via the
 [`crate`](#crate--pathtoquickcheck) attribute, defaulting to `::quickcheck`.
-This crate is a library re-exporting `Arbitrary` and `quickcheck` from
-`fuzzor` (with its `quickcheck` feature enabled).
+This crate re-exports the `Arbitrary` derive and `quickcheck` attribute macros
+from `fuzzor` without pulling in `quickcheck` itself, so callers bring their own
+`quickcheck` dependency.
 
 ## Usage
 

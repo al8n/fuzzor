@@ -18,7 +18,7 @@ Property-test derive macros, code generators, and runtime support for Rust.
 | [`fuzzor`](fuzzor) | library (`no_std`-capable) | Re-exports optional property-testing backends (`quickcheck` behind the `quickcheck` feature, off by default), the derive and attribute macros, and runtime support. |
 | [`fuzzor-derive`](fuzzor-derive) | proc-macro | Macro entry points: `#[derive(QuickcheckArbitrary)]` with `#[quickcheck(...)]` attributes, and the `#[quickcheck]` function attribute macro (`#[strategy(...)]`, `quickcheck_assert!` helpers). |
 | [`fuzzor-codegen`](fuzzor-codegen) | library | Model and code emitters with no `proc_macro` dependency, usable from procedural macros or build scripts. |
-| [`quickcheck-richderive`](quickcheck-richderive) | library | Compatibility crate depending on `fuzzor` (with the `quickcheck` feature) and re-exporting `Arbitrary` and `quickcheck` under their original names. |
+| [`quickcheck-richderive`](quickcheck-richderive) | library (`no_std`-capable) | Compatibility crate re-exporting `Arbitrary` and `quickcheck` macros from `fuzzor`; callers bring their own `quickcheck` dependency. |
 
 See [`quickcheck-richderive/README.md`](quickcheck-richderive/README.md) for full attribute documentation and examples.
 
