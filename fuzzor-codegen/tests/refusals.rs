@@ -271,3 +271,28 @@ fn generic_arc_is_shrunk_structurally_like_rc() {
   assert!(wrap.contains("shrink_boxed"), "{wrap}");
   assert!(!wrap.contains("Arc < T > :"), "{wrap}");
 }
+
+#[test]
+fn library_group_bounds_count_when_checking_fields() {
+  let generics: Generics = parse_quote!(<T>);
+  let mut f = field(parse_quote!(T), &generics);
+  f.rules = Rules {
+    make: Make::Through(Box::new(Through {
+      source: None,
+      by: By::Map(Arg::Path(parse_quote!(core::convert::identity::<T>))),
+    })),
+    ..Rules::default()
+  };
+  let mut item = Item::new(
+    parse_quote!(Node),
+    generics,
+    Body::Struct(Fields::Unnamed(vec![f])),
+    Paths::default(),
+  );
+  item.groups.quickcheck.bounds = vec![parse_quote!(T: ::fuzzor::quickcheck::Arbitrary)];
+  let code = quickcheck::expand(&item).unwrap().to_string();
+  assert!(
+    code.contains("T : :: fuzzor :: quickcheck :: Arbitrary"),
+    "{code}"
+  );
+}

@@ -141,11 +141,11 @@ pub(crate) fn check_end(item: &Item, variants: &[Vec<Place<'_>>]) -> syn::Result
 }
 
 /// Refuses words that say nothing about the layers they stand on.
-pub(crate) fn check_rules(item: &Item, place: &Place<'_>) -> syn::Result<()> {
+pub(crate) fn check_rules(item: &Item, library: Library, place: &Place<'_>) -> syn::Result<()> {
   if place.generate.is_some() {
     return Ok(());
   }
-  let inferred = item.bounds.is_empty();
+  let inferred = item.bounds.is_empty() && item.groups.get(library).bounds.is_empty();
   fits(place.layer, &place.rules, inferred)
 }
 

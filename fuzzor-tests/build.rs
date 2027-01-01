@@ -403,6 +403,22 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct LibraryBounded<T> {
+        pub value: T,
+      }
+    },
+    |item| {
+      item.groups.quickcheck.bounds = vec![parse_quote!(T: ::fuzzor::quickcheck::Arbitrary)];
+      rules(item, "value").make = Make::Through(Box::new(Through {
+        source: None,
+        by: By::Map(Arg::Path(parse_quote!(core::convert::identity::<T>))),
+      }));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 }

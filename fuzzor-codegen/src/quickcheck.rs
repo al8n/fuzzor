@@ -91,7 +91,7 @@ impl<'a> Emitter<'a> {
     };
     if from_fields {
       for place in variants.iter().flatten() {
-        check_rules(item, place)?;
+        check_rules(item, LIBRARY, place)?;
       }
       if !by_function {
         check_end(item, &variants)?;

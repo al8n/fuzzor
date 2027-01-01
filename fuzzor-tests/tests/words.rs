@@ -224,3 +224,9 @@ fn array_elements_inside_two_arg_arrayvec() {
   let least = least(Blocks::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
   assert!(least.items.0.is_empty());
 }
+
+#[test]
+fn library_group_bounds_allow_inferred_through_source() {
+  let mut g = Gen::from_size_and_seed(10, 1);
+  let _ = LibraryBounded::<u8>::arbitrary(&mut g);
+}
