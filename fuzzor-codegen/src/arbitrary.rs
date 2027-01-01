@@ -376,6 +376,13 @@ impl<'a> Emitter<'a> {
     let none = Rules::default();
     let each = rules.each.as_deref().unwrap_or(&none);
     let len = length(rules, &self.item.paths.runtime);
+    let depth = &self.depth;
+    let least = |hint: TokenStream| {
+      quote!(#rt::least(|#depth| {
+        let _ = #depth;
+        ::core::result::Result::Ok(#hint)
+      }))
+    };
     let inside = |value: TokenStream| quote!(|#u: &mut #arb::Unstructured<#lt>| #value);
     match &layer.kind {
       Kind::Optional(inner) => {
@@ -389,13 +396,23 @@ impl<'a> Emitter<'a> {
       }
       Kind::List(collection, inner) => {
         bound_list(&self.bounds, layer, *collection, inner);
+        let min = if shared || rules.len.is_none() {
+          quote!(1usize)
+        } else {
+          least(self.hint_make(inner, each))
+        };
         let inner = inside(self.make(inner, each, shared));
-        quote!(#rt::list(#u, #shared, #len, #inner))
+        quote!(#rt::list(#u, #shared, #len, #min, #inner))
       }
       Kind::Set(collection, inner) => {
         bound_set(&self.bounds, layer, *collection, inner, &self.suffix);
+        let min = if shared || rules.len.is_none() {
+          quote!(1usize)
+        } else {
+          least(self.hint_make(inner, each))
+        };
         let inner = inside(self.make(inner, each, shared));
-        quote!(#rt::set(#u, #shared, #len, #inner))
+        quote!(#rt::set(#u, #shared, #len, #min, #inner))
       }
       Kind::Map(collection, key, value) => {
         bound_map(&self.bounds, layer, *collection, key, value, &self.suffix);
@@ -403,8 +420,17 @@ impl<'a> Emitter<'a> {
           (&**key, rules.key.as_deref().unwrap_or(&none)),
           (&**value, rules.value.as_deref().unwrap_or(&none)),
         ];
+        let min = if shared || rules.len.is_none() {
+          quote!(1usize)
+        } else {
+          let hints = [
+            self.hint_make(key, parts[0].1),
+            self.hint_make(value, parts[1].1),
+          ];
+          least(quote!(#arb::size_hint::and_all(&[#(#hints),*])))
+        };
         let pair = inside(self.tuple(&parts, shared));
-        quote!(#rt::set(#u, #shared, #len, #pair))
+        quote!(#rt::set(#u, #shared, #len, #min, #pair))
       }
       Kind::Tuple(parts) => {
         let parts: Vec<_> = parts.iter().map(|part| (part, &none)).collect();

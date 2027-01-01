@@ -1218,6 +1218,32 @@ fn write_arbitrary(out: &mut String) {
       rules(item, "text").len = expr(parse_quote!(128..=256));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+      pub enum Mode {
+        First,
+        Second,
+        Third,
+        Fourth,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct VecBeforeMode {
+        pub items: Vec<u32>,
+        pub mode: Mode,
+      }
+    },
+    |item| {
+      rules(item, "items").len = expr(parse_quote!(1..));
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {

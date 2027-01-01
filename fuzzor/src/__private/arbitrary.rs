@@ -10,7 +10,7 @@ extern crate std;
 use core::{iter, mem, ops::RangeBounds};
 use std::vec::Vec;
 
-use ::arbitrary::{Arbitrary, Error, Result, Unstructured};
+use ::arbitrary::{Arbitrary, Error, MaxRecursionReached, Result, Unstructured};
 
 use super::{
   Tried,
@@ -18,6 +18,13 @@ use super::{
 };
 
 pub type Height = fn(u32) -> Option<u32>;
+
+/// The lower bound of an element's size hint, or `1` when recursion prevented computing it.
+pub fn least(
+  hint: impl FnOnce(usize) -> core::result::Result<(usize, Option<usize>), MaxRecursionReached>,
+) -> usize {
+  hint(0).map_or(1, |(lo, _)| lo)
+}
 
 /// Cuts a slice of its own for a recursive place: field `k` of `n` (`following = n - k`) takes
 /// `left / (following + 2)`.
@@ -135,6 +142,7 @@ fn fill<'a, T>(
   u: &mut Unstructured<'a>,
   shared: bool,
   len: Option<(usize, usize)>,
+  least: usize,
   mut make: impl FnMut(&mut Unstructured<'a>) -> Result<T>,
   mut push: impl FnMut(T),
 ) -> Result<usize> {
@@ -162,7 +170,8 @@ fn fill<'a, T>(
       Ok(lo)
     }
     Some((lo, hi)) => {
-      let cap = hi.min(lo.max(u.len()));
+      let step = least.max(1).saturating_mul(2);
+      let cap = hi.min(lo.max(u.len() / step));
       let n = u.int_in_range(lo..=cap)?;
       for i in 0..n {
         if i >= lo && u.is_empty() {
@@ -179,10 +188,11 @@ pub fn list<'a, C: FromIterator<T>, T>(
   u: &mut Unstructured<'a>,
   shared: bool,
   len: Option<(usize, usize)>,
+  least: usize,
   make: impl FnMut(&mut Unstructured<'a>) -> Result<T>,
 ) -> Result<C> {
   let mut out = Vec::new();
-  fill(u, shared, len, make, |item| out.push(item))?;
+  fill(u, shared, len, least, make, |item| out.push(item))?;
   Ok(out.into_iter().collect())
 }
 
@@ -191,6 +201,7 @@ pub fn set<'a, C, T>(
   u: &mut Unstructured<'a>,
   shared: bool,
   len: Option<(usize, usize)>,
+  least: usize,
   mut make: impl FnMut(&mut Unstructured<'a>) -> Result<T>,
 ) -> Result<C>
 where
@@ -198,7 +209,7 @@ where
   for<'b> &'b C: IntoIterator,
 {
   let mut made: C = iter::empty().collect();
-  let lo = fill(u, shared, len, &mut make, |item| made.extend([item]))?;
+  let lo = fill(u, shared, len, least, &mut make, |item| made.extend([item]))?;
   if !shared {
     for _ in 0..100 {
       if made.held() >= lo || u.is_empty() {
@@ -250,7 +261,7 @@ pub fn text<'a, C: FromIterator<char>>(
   len: Option<(usize, usize)>,
   make: impl FnMut(&mut Unstructured<'a>) -> Result<char>,
 ) -> Result<C> {
-  list(u, false, len, make)
+  list(u, false, len, 1, make)
 }
 
 #[track_caller]

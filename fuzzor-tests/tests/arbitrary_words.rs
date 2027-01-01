@@ -342,3 +342,23 @@ fn custom_hasher_and_generic_foreign_set_work() {
     let _ = v.0.0.len();
   });
 }
+
+#[test]
+fn non_recursive_len_leaves_input_for_following_fields() {
+  for size in [64usize, 256] {
+    let mut first = 0usize;
+    let total = 2000usize;
+    for i in 0..total as u64 {
+      let data = bytes(i + size as u64 * 1000, size);
+      let v = VecBeforeMode::arbitrary(&mut Unstructured::new(&data)).unwrap();
+      assert!(!v.items.is_empty());
+      if v.mode == Mode::First {
+        first += 1;
+      }
+    }
+    assert!(
+      (380..=620).contains(&first),
+      "size {size}: Mode::First came up {first}/{total} times (expected ~25%)"
+    );
+  }
+}
