@@ -9,6 +9,7 @@
 //! [`derive`](mod@derive) writes `quickcheck::Arbitrary` by itself, without the runtime part.
 
 pub mod derive;
+mod emit;
 pub mod layers;
 pub mod model;
 pub mod quickcheck;

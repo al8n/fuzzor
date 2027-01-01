@@ -1,15 +1,19 @@
 //! Writes `quickcheck::Arbitrary`.
 
-use std::{cell::RefCell, collections::HashSet};
+use std::cell::RefCell;
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote};
-use syn::{Error, Ident, LitStr, Member, Path, Type, WherePredicate, parse_quote};
+use syn::{Ident, LitStr, Member, Path, Type, WherePredicate, parse_quote};
 
 use crate::{
+  emit::{
+    Prepared, a_char, active_variants, attempts, bound_list, bound_map, bound_set, call,
+    hygiene_suffix, ident, length, push_bound, variant_weight, where_clause, whole_layer,
+  },
   layers::{Kind, Layer, Pointer, Role, is_phantom_data},
   model::{Arg, Body, By, Item, Library, Make, Rules, Through},
-  recursion::{Place, check_end, check_rules, cycle, fits, make_takes, variant_height},
+  recursion::{Place, cycle, fits, make_takes, variant_height},
 };
 
 const LIBRARY: Library = Library::Quickcheck;
@@ -44,26 +48,18 @@ struct Emitter<'a> {
 
 impl<'a> Emitter<'a> {
   fn new(item: &'a Item) -> Self {
-    let suffix = item
-      .generics
-      .const_params()
-      .map(|param| param.ident.to_string())
-      .filter(|name| name.starts_with("__fuzzor_"))
-      .map(|name| name.len())
-      .max()
-      .map_or_else(String::new, |longest| "_".repeat(longest));
-    let ident = |name: &str| Ident::new(&format!("__fuzzor_{name}{suffix}"), Span::mixed_site());
+    let suffix = hygiene_suffix(&item.generics);
     let runtime = &item.paths.runtime;
     Self {
       item,
       qc: &item.paths.libraries.quickcheck,
       rt: quote!(#runtime::quickcheck),
-      g: ident("g"),
-      b: ident("b"),
-      s: ident("s"),
-      v: ident("v"),
-      x: ident("x"),
-      out: ident("out"),
+      g: ident("g", &suffix),
+      b: ident("b", &suffix),
+      s: ident("s", &suffix),
+      v: ident("v", &suffix),
+      x: ident("x", &suffix),
+      out: ident("out", &suffix),
       bounds: RefCell::default(),
     }
   }
@@ -72,41 +68,18 @@ impl<'a> Emitter<'a> {
     let Self {
       item, qc, rt, g, b, ..
     } = &self;
-    let group = item.groups.get(LIBRARY);
-    let variants: Vec<Vec<Place<'_>>> = match &item.body {
-      Body::Struct(fields) => vec![Place::all(fields, LIBRARY)],
-      Body::Enum(variants) => variants
-        .iter()
-        .filter(|variant| !variant.skip && variant.groups.quickcheck.generate.is_none())
-        .map(|variant| Place::all(&variant.fields, LIBRARY))
-        .collect(),
-    };
-    let make = group.make.clone().or(&item.make);
-    let from_fields = group.generate.is_none() && make == Make::Typed;
-    let by_function = match &item.body {
-      Body::Enum(all) => all
-        .iter()
-        .any(|variant| !variant.skip && variant.groups.quickcheck.generate.is_some()),
-      Body::Struct(_) => false,
-    };
-    if from_fields {
-      for place in variants.iter().flatten() {
-        check_rules(item, LIBRARY, place)?;
-      }
-      if !by_function {
-        check_end(item, &variants)?;
-      }
-    }
+    let Prepared {
+      group,
+      make,
+      from_fields,
+      variants,
+    } = Prepared::new(item, LIBRARY)?;
 
     let arbitrary = match (&group.generate, &make) {
       (Some(function), _) => self.call(function, quote!(make), quote!(#g)),
       (None, Make::Typed) => self.by_fields()?,
       (None, make) => {
-        let itself = Layer {
-          ty: parse_quote!(Self),
-          generic: !item.generics.params.is_empty(),
-          kind: Kind::Tuple(Vec::new()),
-        };
+        let itself = whole_layer(item);
         let rules = Rules {
           make: make.clone(),
           ..Rules::default()
@@ -135,7 +108,9 @@ impl<'a> Emitter<'a> {
     let (items, inside) = (&cycle.items, &cycle.inside);
     let name = &item.name;
     let (impl_generics, ty_generics, _) = item.generics.split_for_impl();
-    let where_clause = self.where_clause();
+    let extra = (!item.generics.params.is_empty())
+      .then(|| parse_quote!(Self: ::core::clone::Clone + 'static));
+    let where_clause = where_clause(item, LIBRARY, extra, &self.bounds.borrow());
     let boxed = group
       .boxed
       .as_ref()
@@ -159,53 +134,12 @@ impl<'a> Emitter<'a> {
     })
   }
 
-  fn where_clause(&self) -> TokenStream {
-    let item = self.item;
-    let mut predicates: Vec<WherePredicate> = item
-      .generics
-      .where_clause
-      .iter()
-      .flat_map(|clause| clause.predicates.iter().cloned())
-      .collect();
-    let own = &item.groups.get(LIBRARY).bounds;
-    if !own.is_empty() {
-      predicates.extend(own.iter().cloned());
-    } else if !item.bounds.is_empty() {
-      predicates.extend(item.bounds.iter().cloned());
-    } else {
-      if !item.generics.params.is_empty() {
-        predicates.push(parse_quote!(Self: ::core::clone::Clone + 'static));
-      }
-      let mut seen = HashSet::new();
-      predicates.extend(
-        self
-          .bounds
-          .borrow()
-          .iter()
-          .filter(|bound| seen.insert(bound.to_token_stream().to_string()))
-          .cloned(),
-      );
-    }
-    if predicates.is_empty() {
-      TokenStream::new()
-    } else {
-      quote!(where #(#predicates),*)
-    }
-  }
-
   fn bound(&self, ty: &impl ToTokens, by: TokenStream) {
-    self.bounds.borrow_mut().push(parse_quote!(#ty: #by));
+    push_bound(&self.bounds, ty, by);
   }
 
-  /// Calls a function that the user gave. A path is called as it stands, so that its argument may
-  /// be a reference to what the field derefs to; for a closure, `helper` says the types.
   fn call(&self, function: &Arg, helper: TokenStream, argument: TokenStream) -> TokenStream {
-    let rt = &self.rt;
-    let called = function.function();
-    match function {
-      Arg::Path(_) => quote!(#called(#argument)),
-      Arg::Expr(_) => quote!(#rt::#helper(#argument, #called)),
-    }
+    call(&self.rt, function, helper, argument)
   }
 
   // Making a value.
@@ -219,31 +153,11 @@ impl<'a> Emitter<'a> {
       Body::Enum(variants) => variants,
     };
     let (g, rt) = (&self.g, &self.rt);
-    let made: Vec<_> = variants
-      .iter()
-      .filter(|variant| !variant.skip)
-      .map(|variant| {
-        let group = &variant.groups.quickcheck;
-        let places = Place::all(&variant.fields, LIBRARY);
-        (variant, group, places)
-      })
-      .collect();
-    if made.is_empty() {
-      return Err(Error::new(
-        variants
-          .first()
-          .map_or_else(|| self.item.name.span(), |variant| variant.name.span()),
-        "there is no variant to make: every one is skipped",
-      ));
-    }
+    let made = active_variants(self.item, LIBRARY, variants)?;
     let mut choices = Vec::new();
     let mut arms = Vec::new();
     for (index, (variant, group, places)) in made.iter().enumerate() {
-      let weight = group
-        .weight
-        .as_ref()
-        .or(variant.weight.as_ref())
-        .map_or_else(|| quote!(1), Arg::value);
+      let weight = variant_weight(variant, group);
       let height = variant_height(self.item, LIBRARY, places, group.generate.is_some());
       choices.push(quote!((#weight, #height)));
       let name = &variant.name;
@@ -326,8 +240,6 @@ impl<'a> Emitter<'a> {
       None => (quote!(<_ as #qc::Arbitrary>::arbitrary), quote!(_)),
     };
     let what = LitStr::new(what, Span::call_site());
-    let attempts =
-      |attempts: &Option<Arg>| attempts.as_ref().map_or_else(|| quote!(100), Arg::value);
     match &through.by {
       By::From => {
         quote!(#rt::through(#g, #source, <#ty as ::core::convert::From<#source_ty>>::from))
@@ -391,35 +303,17 @@ impl<'a> Emitter<'a> {
         quote!(<#ty as ::core::convert::From<#inner_ty>>::from(#inner))
       }
       Kind::List(collection, inner) => {
-        if layer.generic && (!collection.native || is_binary_heap(&layer.ty)) {
-          let item = &inner.ty;
-          self.bound(&layer.ty, quote!(::core::iter::FromIterator<#item>));
-        }
+        bound_list(&self.bounds, layer, *collection, inner);
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::list(#g, #budget, #len, #inner))
       }
       Kind::Set(_, inner) => {
-        if layer.generic {
-          let item = &inner.ty;
-          self.bound(
-            &layer.ty,
-            quote!(::core::iter::FromIterator<#item> + ::core::iter::Extend<#item>),
-          );
-        }
+        bound_set(&self.bounds, layer, inner);
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::set(#g, #budget, #len, #what, #inner))
       }
       Kind::Map(_, key, value) => {
-        if layer.generic {
-          let (key_ty, value_ty) = (&key.ty, &value.ty);
-          self.bound(
-            &layer.ty,
-            quote!(
-              ::core::iter::FromIterator<(#key_ty, #value_ty)>
-                + ::core::iter::Extend<(#key_ty, #value_ty)>
-            ),
-          );
-        }
+        bound_map(&self.bounds, layer, key, value);
         let parts = [
           (&**key, rules.key.as_deref().unwrap_or(&none)),
           (&**value, rules.value.as_deref().unwrap_or(&none)),
@@ -672,33 +566,6 @@ impl<'a> Emitter<'a> {
         quote!(#rt::shrink_range(#x, #range))
       }
     })
-  }
-}
-
-fn length(rules: &Rules, runtime: &Path) -> TokenStream {
-  match &rules.len {
-    Some(len) => {
-      let len = len.value();
-      quote!(::core::option::Option::Some(#runtime::range::ends::<usize>(&(#len))))
-    }
-    None => quote!(::core::option::Option::None),
-  }
-}
-
-fn a_char() -> Layer {
-  Layer::read(&parse_quote!(::core::primitive::char), &Default::default())
-}
-
-fn is_binary_heap(ty: &Type) -> bool {
-  match ty {
-    Type::Paren(inner) => is_binary_heap(&inner.elem),
-    Type::Group(inner) => is_binary_heap(&inner.elem),
-    Type::Path(path) if path.qself.is_none() => path
-      .path
-      .segments
-      .last()
-      .is_some_and(|segment| segment.ident == "BinaryHeap"),
-    _ => false,
   }
 }
 
