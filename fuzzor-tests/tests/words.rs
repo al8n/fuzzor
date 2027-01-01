@@ -269,3 +269,20 @@ fn custom_hasher_and_generic_foreign_set_work() {
     let _ = v.0.0.len();
   });
 }
+
+#[test]
+fn len_ceiling_stands_above_lower_bound() {
+  let mut g = Gen::from_size_and_seed(100, 0xF010);
+  let mut list_lens = std::collections::BTreeSet::new();
+  let mut text_lens = std::collections::BTreeSet::new();
+  for _ in 0..40 {
+    let v = LongRanges::arbitrary(&mut g);
+    assert!((128..=256).contains(&v.list.len()), "{}", v.list.len());
+    let chars = v.text.chars().count();
+    assert!((128..=256).contains(&chars), "{chars}");
+    list_lens.insert(v.list.len());
+    text_lens.insert(chars);
+  }
+  assert!(list_lens.len() > 1, "collapsed list lengths: {list_lens:?}");
+  assert!(text_lens.len() > 1, "collapsed text lengths: {text_lens:?}");
+}

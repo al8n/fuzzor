@@ -473,6 +473,20 @@ fn main() {
     |_| {},
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct LongRanges {
+        pub list: Vec<u8>,
+        pub text: String,
+      }
+    },
+    |item| {
+      rules(item, "list").len = expr(parse_quote!(128..=256));
+      rules(item, "text").len = expr(parse_quote!(128..=256));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 
@@ -1190,6 +1204,20 @@ fn write_arbitrary(out: &mut String) {
       rules(item, "map").len = expr(parse_quote!(64..=64));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct LongRanges {
+        pub list: Vec<u8>,
+        pub text: String,
+      }
+    },
+    |item| {
+      rules(item, "list").len = expr(parse_quote!(128..=256));
+      rules(item, "text").len = expr(parse_quote!(128..=256));
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -1833,6 +1861,20 @@ fn write_proptest(out: &mut String) {
     },
     |item| {
       rules(item, "map").len = expr(parse_quote!(64..=64));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct LongRanges {
+        pub list: Vec<u8>,
+        pub text: String,
+      }
+    },
+    |item| {
+      rules(item, "list").len = expr(parse_quote!(128..=256));
+      rules(item, "text").len = expr(parse_quote!(128..=256));
     },
   );
 }
@@ -2489,6 +2531,20 @@ fn write_rand(out: &mut String) {
     },
     |item| {
       rules(item, "map").len = expr(parse_quote!(64..=64));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct LongRanges {
+        pub list: Vec<u8>,
+        pub text: String,
+      }
+    },
+    |item| {
+      rules(item, "list").len = expr(parse_quote!(128..=256));
+      rules(item, "text").len = expr(parse_quote!(128..=256));
     },
   );
 }

@@ -319,3 +319,20 @@ fn non_recursive_collection_elements_keep_budget_floor() {
     assert_eq!(v.map.len(), 64);
   }
 }
+
+#[test]
+fn len_ceiling_stands_above_lower_bound() {
+  let mut rng = SmallRng::seed_from_u64(0xF010);
+  let mut list_lens = std::collections::BTreeSet::new();
+  let mut text_lens = std::collections::BTreeSet::new();
+  for _ in 0..40 {
+    let v: LongRanges = rng.random();
+    assert!((128..=256).contains(&v.list.len()), "{}", v.list.len());
+    let chars = v.text.chars().count();
+    assert!((128..=256).contains(&chars), "{chars}");
+    list_lens.insert(v.list.len());
+    text_lens.insert(chars);
+  }
+  assert!(list_lens.len() > 1, "collapsed list lengths: {list_lens:?}");
+  assert!(text_lens.len() > 1, "collapsed text lengths: {text_lens:?}");
+}

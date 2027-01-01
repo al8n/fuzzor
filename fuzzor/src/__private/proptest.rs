@@ -374,7 +374,7 @@ fn size_for(
       ((lo..=cap).into(), lo, elem_b)
     }
     (None, Some((lo, hi))) => {
-      let cap = hi.min(lo.max(100));
+      let cap = hi.min(lo.saturating_add(100));
       ((lo..=cap).into(), lo, Budget::default())
     }
     (None, None) => (SizeRange::default(), 0, Budget::default()),
@@ -475,7 +475,7 @@ pub fn text<C: FromIterator<char> + fmt::Debug + 'static>(
   ch: BoxedStrategy<char>,
 ) -> BoxedStrategy<C> {
   let range: SizeRange = match (budget, len) {
-    (_, Some((lo, hi))) => (lo..=hi.min(lo.max(100))).into(),
+    (_, Some((lo, hi))) => (lo..=hi.min(lo.saturating_add(100))).into(),
     (Some(b), None) => (0..=(b.get() as usize).clamp(TEXT, 100)).into(),
     (None, None) => SizeRange::default(),
   };

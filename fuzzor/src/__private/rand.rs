@@ -142,7 +142,10 @@ fn length<R: Rng + ?Sized>(
   let n = match (shared, len) {
     (true, _) if most == 0 => 0,
     (true, Some((lo, hi))) => usize::at(bits128(rng), lo, hi.min(lo.max(most))),
-    (false, Some((lo, hi))) => usize::at(bits128(rng), lo, hi.min(lo.max(most.max(64)))),
+    (false, Some((lo, hi))) => {
+      let cap = hi.min(lo.saturating_add(100).max(most));
+      usize::at(bits128(rng), lo, cap)
+    }
     (_, None) if most == 0 => 0,
     (_, None) => {
       // 0, 1, 2..4, 4..8, ..: each class as likely as the next, so chains and wide values both
