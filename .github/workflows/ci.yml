@@ -73,6 +73,13 @@ jobs:
           cargo check -p fuzzor --no-default-features --features quickcheck
           cargo test -p fuzzor-derive --no-default-features
           cargo check -p quickcheck-richderive --no-default-features
+      - name: Check bare-metal no_std (thumbv6m-none-eabi)
+        run: |
+          rustup target add thumbv6m-none-eabi
+          cargo check -p fuzzor --no-default-features --target thumbv6m-none-eabi
+          cargo check -p fuzzor --no-default-features --features alloc --target thumbv6m-none-eabi
+          cargo check -p quickcheck-richderive --no-default-features --target thumbv6m-none-eabi
+          cargo check -p quickcheck-richderive --no-default-features --features alloc --target thumbv6m-none-eabi
       - name: Docs
         env:
           RUSTDOCFLAGS: -D warnings

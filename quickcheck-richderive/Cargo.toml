@@ -21,7 +21,7 @@ std = ["fuzzor/std"]
 alloc = ["fuzzor/alloc"]
 
 [dependencies]
-fuzzor = { workspace = true, features = ["quickcheck"] }
+fuzzor.workspace = true
 
 [dev-dependencies]
 quickcheck.workspace = true
