@@ -145,6 +145,14 @@ fn words_and_lengths_are_checked() {
     with(parse_quote!(ArrayVec<u8, 4>), Rules::default()),
     "say how many to make: `len = 0..=N`",
   );
+  refused(
+    with(parse_quote!(heapless::String<8>), Rules::default()),
+    "say how many to make: `len = 0..=N`",
+  );
+  refused(
+    with(parse_quote!(ArrayString<8>), Rules::default()),
+    "say how many to make: `len = 0..=N`",
+  );
 
   let generics: Generics = parse_quote!(<T>);
   let mut f = field(parse_quote!(Wrap<T>), &generics);

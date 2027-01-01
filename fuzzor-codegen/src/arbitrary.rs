@@ -584,7 +584,7 @@ fn known(layer: &Layer) -> bool {
       collection.native
     }
     Kind::Boxed(pointer, _) => matches!(pointer, Pointer::Box | Pointer::Rc | Pointer::Arc),
-    Kind::Text { native } => *native,
+    Kind::Text { native, .. } => *native,
     Kind::Tuple(parts) => parts.len() <= 26,
     Kind::Leaf(_) => !is_phantom_data(&layer.ty),
     Kind::Optional(_) | Kind::Array(_) => true,

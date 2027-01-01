@@ -267,7 +267,10 @@ fn fits_layer(layer: &Layer, rules: &Rules, inferred: bool) -> syn::Result<()> {
       only(false, false, true, false)?;
       inside(&rules.each, inner)
     }
-    Kind::Text { .. } => only(false, true, true, false),
+    Kind::Text { fixed, .. } => {
+      only(false, true, true, false)?;
+      check_len(layer, *fixed, rules)
+    }
     Kind::Leaf(_) => only(true, false, false, false),
   }
 }

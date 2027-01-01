@@ -329,7 +329,7 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::array(#g, #budget, #inner))
       }
-      Kind::Text { native: true } if rules.is_empty() => {
+      Kind::Text { native: true, .. } if rules.is_empty() => {
         let ty = &layer.ty;
         quote!(#rt::plain_text::<#ty>(#g))
       }
@@ -584,7 +584,7 @@ fn known(layer: &Layer) -> bool {
     Kind::Boxed(pointer, _) => {
       matches!(pointer, Pointer::Box) || matches!(pointer, Pointer::Arc) && !layer.generic
     }
-    Kind::Text { native } => *native,
+    Kind::Text { native, .. } => *native,
     Kind::Tuple(parts) => parts.len() <= 8,
     Kind::Leaf(_) => !is_phantom_data(&layer.ty),
     Kind::Optional(_) | Kind::Array(_) => true,
