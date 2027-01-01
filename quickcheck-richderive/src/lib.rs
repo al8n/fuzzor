@@ -3,8 +3,7 @@
 #![cfg_attr(docsrs, allow(unused_attributes))]
 #![doc = include_str!("../README.md")]
 
-pub use fuzzor::__quickcheck_macro as quickcheck;
-pub use fuzzor::QuickcheckArbitrary as Arbitrary;
+pub use fuzzor::{__StandaloneQuickcheckArbitrary as Arbitrary, __quickcheck_macro as quickcheck};
 
 #[cfg(test)]
 mod tests {
