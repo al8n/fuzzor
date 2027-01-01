@@ -1,0 +1,17 @@
+error: unknown field attribute; expected `with`, `arbitrary`, `shrink`, `default`, or `recursive`
+ --> tests/ui/words.rs:5:16
+  |
+5 |   #[quickcheck(rekursive)]
+  |                ^^^^^^^^^
+
+error: `recursive` is given twice
+  --> tests/ui/words.rs:11:27
+   |
+11 |   #[quickcheck(recursive, recursive)]
+   |                           ^^^^^^^^^
+
+error: expected `true`, `false` or `list`
+  --> tests/ui/words.rs:17:28
+   |
+17 |   #[quickcheck(recursive = tree)]
+   |                            ^^^^

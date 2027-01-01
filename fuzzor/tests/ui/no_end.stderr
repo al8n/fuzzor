@@ -1,0 +1,11 @@
+error: every `Chain` would hold another `Chain` here, without end; put it in an `Option` or a list
+ --> tests/ui/no_end.rs:5:9
+  |
+5 |   next: Box<Chain>,
+  |         ^^^^^^^^^^
+
+error: every variant of `Both` holds another `Both`, without end; add one that does not, or put this one in an `Option` or a list
+  --> tests/ui/no_end.rs:10:7
+   |
+10 |   One(Box<Both>),
+   |       ^^^^^^^^^
