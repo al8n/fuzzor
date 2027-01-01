@@ -575,6 +575,10 @@ output is no-std-ready.
   or skip the field-derived path entirely — either with `#[quickcheck(with =
   "module")]` where the module exports both `arbitrary` and `shrink`, or with
   paired `#[quickcheck(arbitrary = "fn", shrink = "fn")]` overrides.
+- **Types that hold themselves** get the same code as others: every field is
+  handed the whole `Gen`, so a tree may grow until the stack overflows. Use
+  `fuzzor::QuickcheckArbitrary`, which divides the size among such fields, or
+  `#[quickcheck(arbitrary = "fn")]`.
 - **Edition 2018 or later** is required by consumers. The generated code uses
   absolute `::core` paths, which edition 2015 does not have in the crate root
   (it would need `extern crate core;`). Editions 2018 and 2021 are unaffected.
