@@ -359,8 +359,12 @@ impl<'a> Emitter<'a> {
         quote!(#rt::array(#b, #r, #inner))
       }
       Kind::Text { .. } => {
-        let ch = self.make(&a_char(), each, false, what);
-        quote!(#rt::text(#b, #len, #r, |#r: &mut #rng| #ch))
+        if each.is_empty() {
+          quote!(#rt::text(#b, #len, #r, #rt::character))
+        } else {
+          let ch = self.make(&a_char(), each, false, what);
+          quote!(#rt::text(#b, #len, #r, |#r: &mut #rng| #ch))
+        }
       }
       Kind::Leaf(_) if rules.range.is_some() => {
         let range = rules.range.as_ref().unwrap().value();

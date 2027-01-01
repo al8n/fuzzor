@@ -26,6 +26,16 @@ pub fn least(
   hint(0).map_or(1, |(lo, _)| lo)
 }
 
+/// A character: one octet where it is ASCII, else `char::arbitrary`.
+pub fn character(u: &mut Unstructured<'_>) -> Result<char> {
+  let b = u8::arbitrary(u)?;
+  if b < 0x80 {
+    Ok(char::from(b))
+  } else {
+    char::arbitrary(u)
+  }
+}
+
 /// Cuts a slice of its own for a recursive place: field `k` of `n` (`following = n - k`) takes
 /// `left / (following + 2)`.
 pub fn part<'a>(u: &mut Unstructured<'a>, following: usize) -> Result<Unstructured<'a>> {

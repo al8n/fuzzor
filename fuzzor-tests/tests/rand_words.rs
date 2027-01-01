@@ -351,3 +351,42 @@ fn generic_self_path_and_inline_self_bound_compile_and_generate() {
   assert!(empty > value * 2, "{empty}:{value}");
   let _: InlineSelfBound<u8> = rng.random();
 }
+
+#[test]
+fn text_draws_ascii_half_the_time_with_and_without_len() {
+  let mut rng = SmallRng::seed_from_u64(0xA5C1_1001);
+  let (mut plain_a, mut plain_n) = (0usize, 0usize);
+  let (mut lim_a, mut lim_n) = (0usize, 0usize);
+  let (mut box_a, mut box_n) = (0usize, 0usize);
+  for _ in 0..500 {
+    let v: AsciiText = rng.random();
+    for ch in v.plain.chars() {
+      plain_n += 1;
+      plain_a += usize::from(ch.is_ascii());
+    }
+    for ch in v.limited.chars() {
+      lim_n += 1;
+      lim_a += usize::from(ch.is_ascii());
+    }
+    for ch in v.boxed.chars() {
+      box_n += 1;
+      box_a += usize::from(ch.is_ascii());
+    }
+    assert!(
+      v.ranged.chars().all(|c| ('ä'..='ö').contains(&c)),
+      "{:?}",
+      v.ranged
+    );
+  }
+  for (label, ascii, total) in [
+    ("plain", plain_a, plain_n),
+    ("limited", lim_a, lim_n),
+    ("boxed", box_a, box_n),
+  ] {
+    assert!(total > 1000, "{label}: too few chars ({total})");
+    assert!(
+      ascii * 100 >= total * 40 && ascii * 100 <= total * 60,
+      "{label}: expected ~50% ASCII, got {ascii}/{total}"
+    );
+  }
+}

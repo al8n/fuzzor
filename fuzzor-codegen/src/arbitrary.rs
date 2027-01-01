@@ -441,7 +441,11 @@ impl<'a> Emitter<'a> {
         quote!(#rt::array(#u, #shared, #inner))
       }
       Kind::Text { .. } => {
-        let ch = inside(self.make(&a_char(), each, false));
+        let ch = if each.is_empty() {
+          quote!(#rt::character)
+        } else {
+          inside(self.make(&a_char(), each, false))
+        };
         quote!(#rt::text(#u, #len, #ch))
       }
       Kind::Leaf(_) if rules.range.is_some() => {

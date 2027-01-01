@@ -244,6 +244,16 @@ pub fn text<R: Rng + ?Sized, C: FromIterator<char>>(
   (0..n).map(|_| make(rng)).collect()
 }
 
+/// A character: ASCII in half of the cases, else any Unicode scalar value.
+pub fn character<R: Rng + ?Sized>(rng: &mut R) -> char {
+  let b = <StandardUniform as Distribution<u8>>::sample(&StandardUniform, rng);
+  if b < 0x80 {
+    char::from(b)
+  } else {
+    <StandardUniform as Distribution<char>>::sample(&StandardUniform, rng)
+  }
+}
+
 #[track_caller]
 pub fn range<R: Rng + ?Sized, T: Ranged>(rng: &mut R, range: impl RangeBounds<T>) -> T {
   let (lo, hi) = ends(&range);
@@ -413,9 +423,7 @@ mod heap {
 
   impl Distribution<String> for Budget {
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> String {
-      text(*self, None, rng, |r| {
-        <StandardUniform as Distribution<char>>::sample(&StandardUniform, r)
-      })
+      text(*self, None, rng, character)
     }
   }
 

@@ -1279,6 +1279,22 @@ fn write_arbitrary(out: &mut String) {
       );
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct AsciiText {
+        pub limited: String,
+        pub ranged: String,
+      }
+    },
+    |item| {
+      rules(item, "limited").len = expr(parse_quote!(1..=20));
+      let ranged = rules(item, "ranged");
+      ranged.len = expr(parse_quote!(1..=8));
+      ranged.each = Some(Box::new(range(parse_quote!('ä'..='ö'))));
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -2709,5 +2725,23 @@ fn write_rand(out: &mut String) {
       pub struct InlineSelfBound<T: Tag<Self>>(pub T);
     },
     |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct AsciiText {
+        pub plain: String,
+        pub limited: String,
+        pub ranged: String,
+        pub boxed: Box<str>,
+      }
+    },
+    |item| {
+      rules(item, "limited").len = expr(parse_quote!(1..=20));
+      let ranged = rules(item, "ranged");
+      ranged.len = expr(parse_quote!(1..=8));
+      ranged.each = Some(Box::new(range(parse_quote!('ä'..='ö'))));
+    },
   );
 }

@@ -387,3 +387,35 @@ fn try_from_and_try_map_advance_past_bad_text_bytes() {
     "NamedMap succeeded on only {ok_map}/{total} 64-byte inputs"
   );
 }
+
+#[test]
+fn text_with_len_draws_ascii_unless_each_overrides() {
+  let (mut ascii, mut chars) = (0usize, 0usize);
+  for i in 0..500u64 {
+    let data = bytes(i + 9000, 128);
+    let v = AsciiText::arbitrary(&mut Unstructured::new(&data)).unwrap();
+    for ch in v.limited.chars() {
+      chars += 1;
+      ascii += usize::from(ch.is_ascii());
+    }
+    assert!(
+      v.ranged.chars().all(|c| ('ä'..='ö').contains(&c)),
+      "{:?}",
+      v.ranged
+    );
+  }
+  assert!(
+    ascii * 100 >= chars * 40 && ascii * 100 <= chars * 60,
+    "expected ~50% ASCII in limited text, got {ascii}/{chars}"
+  );
+
+  let req = b"GET /index1.html HTTP/1.1\r\nHost: example.com\r\n\r\n";
+  let v = AsciiText::arbitrary(&mut Unstructured::new(req)).unwrap();
+  assert!(!v.limited.is_empty());
+  assert!(
+    v.limited.is_ascii(),
+    "ASCII input gave non-ASCII chars: {:?}",
+    v.limited
+  );
+  assert!(v.ranged.chars().all(|c| ('ä'..='ö').contains(&c)));
+}
