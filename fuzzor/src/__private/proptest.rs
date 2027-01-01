@@ -219,17 +219,26 @@ pub fn made<T: fmt::Debug + 'static, const N: usize>(
   })
 }
 
+fn below_u64(runner: &mut TestRunner, n: u64) -> u64 {
+  if n <= 1 {
+    0
+  } else {
+    (0..n).new_tree(runner).unwrap().current()
+  }
+}
+
 fn pick_weighted(
   runner: &mut TestRunner,
-  total: u32,
+  total: u64,
   weights: impl IntoIterator<Item = u32>,
 ) -> usize {
-  let mut at = below(runner, total);
+  let mut at = below_u64(runner, total);
   for (i, weight) in weights.into_iter().enumerate() {
-    if at < weight {
+    let w = u64::from(weight);
+    if at < w {
       return i;
     }
-    at -= weight;
+    at -= w;
   }
   unreachable!()
 }
@@ -242,7 +251,7 @@ pub fn arms<T: fmt::Debug + 'static, const N: usize>(
 ) -> BoxedStrategy<T> {
   let variants: Vec<Arm<T>> = variants.into();
   lazy(move |runner| {
-    let total: u32 = variants.iter().map(|&(w, _, _)| w).sum();
+    let total: u64 = variants.iter().map(|&(w, _, _)| u64::from(w)).sum();
     assert!(total > 0, "the weights of all variants are 0");
 
     let mut heights = Vec::with_capacity(variants.len());
@@ -272,7 +281,7 @@ pub fn arms<T: fmt::Debug + 'static, const N: usize>(
     );
 
     let chosen = if budget.get() <= 1 {
-      let end_total: u32 = ends.iter().map(|&i| variants[i].0).sum();
+      let end_total: u64 = ends.iter().map(|&i| u64::from(variants[i].0)).sum();
       let pos = pick_weighted(runner, end_total, ends.iter().map(|&i| variants[i].0));
       ends[pos]
     } else {
@@ -525,6 +534,9 @@ impl ProptestRanged for char {
 #[track_caller]
 pub fn range<T: ProptestRanged>(range: impl RangeBounds<T>) -> BoxedStrategy<T> {
   let (lo, hi) = ends(&range);
+  if lo == hi {
+    return ::proptest::strategy::Just(lo).boxed();
+  }
   T::strategy(lo, hi)
 }
 

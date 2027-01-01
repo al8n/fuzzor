@@ -386,3 +386,22 @@ fn recursive_explicit_len_draws_count_before_dividing_budget() {
   assert!(deepest >= 4, "expected depth >= 4, got {deepest}");
   assert!(shrunk_deep);
 }
+
+#[test]
+fn singleton_float_range_and_large_weights_hold() {
+  holds(|v: &SingletonFloat| {
+    assert_eq!(v.f64_val, 1.0);
+    assert_eq!(v.f32_val, -2.5);
+  });
+
+  let mut runner = TestRunner::deterministic();
+  let strat = any::<HugeWeights>();
+  let (mut first, mut second) = (0usize, 0usize);
+  for _ in 0..400 {
+    match strat.new_tree(&mut runner).unwrap().current() {
+      HugeWeights::First => first += 1,
+      HugeWeights::Second => second += 1,
+    }
+  }
+  assert!(first > 120 && second > 120, "{first}:{second}");
+}

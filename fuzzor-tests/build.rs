@@ -1924,6 +1924,37 @@ fn write_proptest(out: &mut String) {
       fields[0].rules.len = expr(parse_quote!(0..));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct SingletonFloat {
+        pub f64_val: f64,
+        pub f32_val: f32,
+      }
+    },
+    |item| {
+      rules(item, "f64_val").range = expr(parse_quote!(1.0f64..=1.0));
+      rules(item, "f32_val").range = expr(parse_quote!(-2.5f32..=-2.5));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum HugeWeights {
+        First,
+        Second,
+      }
+    },
+    |item| {
+      let Body::Enum(variants) = &mut item.body else {
+        unreachable!()
+      };
+      variants[0].weight = expr(parse_quote!(2_200_000_000u32));
+      variants[1].weight = expr(parse_quote!(2_200_000_000u32));
+    },
+  );
 }
 
 fn write_rand(out: &mut String) {
