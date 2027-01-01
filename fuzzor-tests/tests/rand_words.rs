@@ -310,3 +310,12 @@ fn custom_hasher_and_generic_foreign_set_work() {
     let _ = v.0.0.len();
   });
 }
+
+#[test]
+fn non_recursive_collection_elements_keep_budget_floor() {
+  let mut rng = SmallRng::seed_from_u64(0xE004);
+  for _ in 0..40 {
+    let v: ManyVecKeys = rng.random();
+    assert_eq!(v.map.len(), 64);
+  }
+}

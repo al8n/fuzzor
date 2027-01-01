@@ -323,8 +323,11 @@ fn nested_lists_sample_iter_and_phantom_work() {
   for flat in Budget::default().sample_iter(&mut rng).take(100) {
     let flat: Flat = flat;
     assert!(flat.c.len() <= 48, "flat.c too big: {}", flat.c.len());
-    let nested_total: usize = flat.d.iter().map(Vec::len).sum();
-    assert!(nested_total <= 48, "flat.d nested total: {nested_total}");
+    assert!(flat.d.len() <= 48, "flat.d too big: {}", flat.d.len());
+    assert!(
+      flat.d.iter().all(|inner| inner.len() <= 48),
+      "flat.d inner too big"
+    );
   }
   let _: Trie<u8> = rng.sample(Budget::new(16));
   let _: UserWithIds = rng.random();

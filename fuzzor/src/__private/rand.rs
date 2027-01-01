@@ -17,9 +17,9 @@ pub use crate::Budget;
 
 pub type Height = fn(u32) -> Option<u32>;
 
-/// The minimum budget from which a text takes its length. Most nodes of a recursive value are
-/// leaves with a small share: without a floor, nearly every text would be empty.
-const TEXT: u32 = 8;
+/// The minimum budget for a text or for each element of a non-recursive collection: without a
+/// floor, leaf texts and large fixed-length collections would yield only empty elements.
+const FLOOR: u32 = 8;
 
 fn below<R: Rng + ?Sized>(rng: &mut R, n: usize) -> usize {
   ((u128::from(rng.next_u64()) * n as u128) >> 64) as usize
@@ -158,6 +158,11 @@ fn length<R: Rng + ?Sized>(
     }
   };
   let share = budget.divided(u32::try_from(n).unwrap_or(u32::MAX));
+  let share = if shared {
+    share
+  } else {
+    Budget::new(share.get().max(FLOOR))
+  };
   (n, share)
 }
 
@@ -231,7 +236,7 @@ pub fn text<R: Rng + ?Sized, C: FromIterator<char>>(
   rng: &mut R,
   mut make: impl FnMut(&mut R) -> char,
 ) -> C {
-  let floored = Budget::new(budget.get().max(TEXT));
+  let floored = Budget::new(budget.get().max(FLOOR));
   let (n, _) = length(floored, false, len, rng);
   (0..n).map(|_| make(rng)).collect()
 }

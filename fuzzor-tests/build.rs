@@ -1178,6 +1178,18 @@ fn write_arbitrary(out: &mut String) {
     },
     |_| {},
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ManyVecKeys {
+        pub map: BTreeMap<Vec<u8>, u8>,
+      }
+    },
+    |item| {
+      rules(item, "map").len = expr(parse_quote!(64..=64));
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -1810,6 +1822,18 @@ fn write_proptest(out: &mut String) {
       pub struct Seen<T, S>(pub IndexSet<T, S>);
     },
     |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ManyVecKeys {
+        pub map: BTreeMap<Vec<u8>, u8>,
+      }
+    },
+    |item| {
+      rules(item, "map").len = expr(parse_quote!(64..=64));
+    },
   );
 }
 
@@ -2454,5 +2478,17 @@ fn write_rand(out: &mut String) {
       pub struct Seen<T, S>(pub IndexSet<T, S>);
     },
     |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ManyVecKeys {
+        pub map: BTreeMap<Vec<u8>, u8>,
+      }
+    },
+    |item| {
+      rules(item, "map").len = expr(parse_quote!(64..=64));
+    },
   );
 }
