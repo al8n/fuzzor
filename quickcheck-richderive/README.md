@@ -7,9 +7,8 @@ A `#[derive(Arbitrary)]` proc-macro that emits a **native**
 [`quickcheck::Arbitrary`] implementation — both `arbitrary` **and** a real
 `shrink` — for structs and enums.
 
-[<img alt="github" src="https://img.shields.io/badge/github-al8n/quickcheck--richderive-8da0cb?style=for-the-badge&logo=Github" height="22">][Github-url]
-<img alt="LoC" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2Fal8n%2F327b2a8aef9003246e45c6e47fe63937%2Fraw%2Fquickcheck-richderive" height="22">
-[<img alt="Build" src="https://img.shields.io/github/actions/workflow/status/al8n/quickcheck-richderive/ci.yml?logo=Github-Actions&style=for-the-badge" height="22">][CI-url]
+[<img alt="github" src="https://img.shields.io/badge/github-al8n/fuzzor-8da0cb?style=for-the-badge&logo=Github" height="22">][Github-url]
+[<img alt="Build" src="https://img.shields.io/github/actions/workflow/status/al8n/fuzzor/ci.yml?logo=Github-Actions&style=for-the-badge" height="22">][CI-url]
 
 
 [<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-quickcheck--richderive-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs" height="20">][doc-url]
@@ -26,10 +25,10 @@ buffers, this derive produces a genuine quickcheck impl that calls
 `Arbitrary::arbitrary` / `Arbitrary::shrink` directly on the fields, so
 `quickcheck`'s size control and shrinking work as intended.
 
-This crate does **not** depend on `quickcheck` itself (only as a dev-dependency
-for its own tests). The generated code refers to *your* quickcheck via the
-[`crate`](#crate--pathtoquickcheck) attribute, defaulting to `::quickcheck`, so
-consumers bring their own.
+The generated code refers to `quickcheck` via the
+[`crate`](#crate--pathtoquickcheck) attribute, defaulting to `::quickcheck`.
+This crate is a library re-exporting `Arbitrary` and `quickcheck` from
+`fuzzor` (with its `quickcheck` feature enabled).
 
 ## Usage
 
@@ -545,8 +544,8 @@ The derive reports these as `compile_error!` with a focused span (covered by the
 
 ## Features
 
-This is a proc-macro crate; its features select what the generated `shrink`
-returns:
+This crate forwards its features to `fuzzor` to select what the generated
+`shrink` returns:
 
 - **`std`** (default) — `shrink` returns `::std::boxed::Box<dyn Iterator<…>>`.
 - **`alloc`** — for no-std consumers: `shrink` returns an
@@ -584,14 +583,13 @@ output is no-std-ready.
 `quickcheck-richderive` is under the terms of both the MIT license and the
 Apache License (Version 2.0).
 
-See [LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT) for details.
+See [LICENSE-APACHE](https://github.com/al8n/fuzzor/blob/main/LICENSE-APACHE), [LICENSE-MIT](https://github.com/al8n/fuzzor/blob/main/LICENSE-MIT) for details.
 
 Copyright (c) 2026 Al Liu.
 
 [`quickcheck::Arbitrary`]: https://docs.rs/quickcheck/latest/quickcheck/trait.Arbitrary.html
 
-[Github-url]: https://github.com/al8n/quickcheck-richderive/
-[CI-url]: https://github.com/al8n/quickcheck-richderive/actions/workflows/ci.yml
+[Github-url]: https://github.com/al8n/fuzzor
+[CI-url]: https://github.com/al8n/fuzzor/actions/workflows/ci.yml
 [doc-url]: https://docs.rs/quickcheck-richderive
 [crates-url]: https://crates.io/crates/quickcheck-richderive
-[codecov-url]: https://app.codecov.io/gh/al8n/quickcheck-richderive/
