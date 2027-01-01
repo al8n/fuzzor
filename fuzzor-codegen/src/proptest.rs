@@ -126,7 +126,7 @@ impl<'a> Emitter<'a> {
           type Parameters = #params_ty;
           type Strategy = #pt::strategy::BoxedStrategy<Self>;
 
-          fn arbitrary_with(#param_pat: Self::Parameters) -> Self::Strategy {
+          fn arbitrary_with(#param_pat: #params_ty) -> #pt::strategy::BoxedStrategy<Self> {
             #inside
             #body
           }

@@ -243,3 +243,21 @@ fn concrete_cycle_leaf_uses_must_and_generic_container_uses_hand() {
     "{code}"
   );
 }
+
+#[test]
+fn signature_avoids_self_associated_types_and_fresh_iter_lifetime() {
+  let flat = of(
+    parse_quote!(<'__fuzzor_it, T>),
+    Body::Struct(Fields::Unnamed(vec![
+      field(parse_quote!(IndexSet<T>), &parse_quote!(<'__fuzzor_it, T>)),
+      field(
+        parse_quote!(PhantomData<&'__fuzzor_it ()>),
+        &parse_quote!(<'__fuzzor_it, T>),
+      ),
+    ])),
+  )
+  .unwrap();
+  assert!(!flat.contains("Self :: Parameters"), "{flat}");
+  assert!(!flat.contains("Self :: Strategy"), "{flat}");
+  assert!(!flat.contains("for < '__fuzzor_it >"), "{flat}");
+}

@@ -354,3 +354,33 @@ fn aliased_pointer_terminates_at_zero_budget() {
     }
   });
 }
+
+#[derive(Clone, Debug, PartialEq, ProptestArbitrary)]
+enum Clash {
+  Parameters(u8),
+  Strategy(u8),
+}
+
+#[derive(Clone, Debug, PartialEq, ProptestArbitrary)]
+enum RecClash {
+  Parameters(u8),
+  Strategy(Box<Self>),
+}
+
+#[test]
+fn variants_named_strategy_or_parameters_compile_and_generate() {
+  let mut runner = TestRunner::deterministic();
+  let (mut saw_p, mut saw_s) = (false, false);
+  let strat = any::<Clash>();
+  for _ in 0..40 {
+    match strat.new_tree(&mut runner).unwrap().current() {
+      Clash::Parameters(_) => saw_p = true,
+      Clash::Strategy(_) => saw_s = true,
+    }
+  }
+  assert!(saw_p && saw_s);
+  let _ = any_with::<RecClash>(Budget::new(8))
+    .new_tree(&mut runner)
+    .unwrap()
+    .current();
+}
