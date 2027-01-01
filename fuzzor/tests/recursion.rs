@@ -450,3 +450,52 @@ fn mutual_cycle_without_end_panics_cleanly() {
     std::panic::resume_unwind(payload);
   }
 }
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct Trie<K>(BTreeMap<K, Trie<K>>);
+
+/// A foreign set whose `FromIterator` and `Extend` require `T: Eq + Hash`.
+#[derive(Clone, Debug)]
+struct IndexSet<T>(std::collections::HashSet<T>);
+
+impl<T: Eq + std::hash::Hash> FromIterator<T> for IndexSet<T> {
+  fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+    Self(iter.into_iter().collect())
+  }
+}
+
+impl<T: Eq + std::hash::Hash> Extend<T> for IndexSet<T> {
+  fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
+    self.0.extend(iter);
+  }
+}
+
+impl<T> IntoIterator for IndexSet<T> {
+  type Item = T;
+  type IntoIter = std::collections::hash_set::IntoIter<T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.into_iter()
+  }
+}
+
+impl<'a, T> IntoIterator for &'a IndexSet<T> {
+  type Item = &'a T;
+  type IntoIter = std::collections::hash_set::Iter<'a, T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.iter()
+  }
+}
+
+#[derive(Clone, Debug, QuickcheckArbitrary)]
+struct Values<T>(IndexSet<T>);
+
+#[test]
+fn generic_sets_and_maps_infer_collection_bounds() {
+  let mut g = Gen::from_size_and_seed(20, 1);
+  let trie = Trie::<u8>::arbitrary(&mut g);
+  let _ = trie.shrink().take(10).count();
+  let values = Values::<u8>::arbitrary(&mut g);
+  let _ = values.shrink().take(10).count();
+}

@@ -212,3 +212,37 @@ fn generic_type_evaluates_cycle_const_inside_arbitrary() {
     "{after_fn}"
   );
 }
+
+#[test]
+fn generic_sets_and_maps_bound_the_collection_itself() {
+  let generics: Generics = parse_quote!(<K>);
+  let trie = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![field(
+      parse_quote!(BTreeMap<K, Node<K>>),
+      &generics,
+    )])),
+  )
+  .unwrap();
+  assert!(
+    trie.contains("BTreeMap < K , Node < K > > : :: core :: iter :: FromIterator < (K , Node < K >) > + :: core :: iter :: Extend < (K , Node < K >) >"),
+    "{trie}"
+  );
+  assert!(!trie.contains("Ord"), "{trie}");
+
+  let values = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![field(
+      parse_quote!(IndexSet<K>),
+      &generics,
+    )])),
+  )
+  .unwrap();
+  assert!(
+    values.contains(
+      "IndexSet < K > : :: core :: iter :: FromIterator < K > + :: core :: iter :: Extend < K >"
+    ),
+    "{values}"
+  );
+  assert!(!values.contains("Hash"), "{values}");
+}

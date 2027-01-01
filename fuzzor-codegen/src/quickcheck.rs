@@ -395,10 +395,27 @@ impl<'a> Emitter<'a> {
         quote!(#rt::list(#g, #budget, #len, #inner))
       }
       Kind::Set(_, inner) => {
+        if layer.generic {
+          let item = &inner.ty;
+          self.bound(
+            &layer.ty,
+            quote!(::core::iter::FromIterator<#item> + ::core::iter::Extend<#item>),
+          );
+        }
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::set(#g, #budget, #len, #what, #inner))
       }
       Kind::Map(_, key, value) => {
+        if layer.generic {
+          let (key_ty, value_ty) = (&key.ty, &value.ty);
+          self.bound(
+            &layer.ty,
+            quote!(
+              ::core::iter::FromIterator<(#key_ty, #value_ty)>
+                + ::core::iter::Extend<(#key_ty, #value_ty)>
+            ),
+          );
+        }
         let parts = [
           (&**key, rules.key.as_deref().unwrap_or(&none)),
           (&**value, rules.value.as_deref().unwrap_or(&none)),
@@ -586,7 +603,10 @@ impl<'a> Emitter<'a> {
     if rules.make != Make::Typed {
       return None;
     }
-    if rules.is_empty() && known(layer) {
+    if rules.is_empty()
+      && (matches!(layer.kind, Kind::Leaf(_))
+        || (!layer.generic || !layer.is_recursive()) && known(layer))
+    {
       let ty = &layer.ty;
       return Some(quote!(<#ty as #qc::Arbitrary>::shrink(#x)));
     }
