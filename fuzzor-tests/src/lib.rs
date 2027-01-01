@@ -52,6 +52,24 @@ pub mod arbitrary_words {
     }
   }
 
+  /// Refuses empty strings.
+  #[derive(Clone, Debug, PartialEq, Eq)]
+  pub struct NonEmptyName(pub String);
+
+  impl TryFrom<String> for NonEmptyName {
+    type Error = ();
+
+    fn try_from(s: String) -> Result<Self, ()> {
+      if s.is_empty() { Err(()) } else { Ok(Self(s)) }
+    }
+  }
+
+  impl NonEmptyName {
+    pub fn parse(s: String) -> Option<Self> {
+      Self::try_from(s).ok()
+    }
+  }
+
   include!(concat!(env!("OUT_DIR"), "/arbitrary_words.rs"));
 }
 

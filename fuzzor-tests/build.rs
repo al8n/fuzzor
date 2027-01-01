@@ -1244,6 +1244,41 @@ fn write_arbitrary(out: &mut String) {
       rules(item, "items").len = expr(parse_quote!(1..));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct NamedFrom {
+        pub name: NonEmptyName,
+        pub age: u8,
+      }
+    },
+    |item| {
+      rules(item, "name").make = through(
+        Some((parse_quote!(String), Rules::default())),
+        By::TryFrom { attempts: None },
+      );
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct NamedMap {
+        pub name: NonEmptyName,
+        pub age: u8,
+      }
+    },
+    |item| {
+      rules(item, "name").make = through(
+        Some((parse_quote!(String), Rules::default())),
+        By::TryMap {
+          function: Arg::Path(parse_quote!(NonEmptyName::parse)),
+          attempts: None,
+        },
+      );
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {

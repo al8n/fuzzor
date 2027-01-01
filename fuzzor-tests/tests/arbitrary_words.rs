@@ -362,3 +362,28 @@ fn non_recursive_len_leaves_input_for_following_fields() {
     );
   }
 }
+
+#[test]
+fn try_from_and_try_map_advance_past_bad_text_bytes() {
+  let (mut ok_from, mut ok_map) = (0usize, 0usize);
+  let total = 500usize;
+  for i in 0..total as u64 {
+    let data = bytes(i + 5000, 64);
+    if let Ok(v) = NamedFrom::arbitrary(&mut Unstructured::new(&data)) {
+      assert!(!v.name.0.is_empty());
+      ok_from += 1;
+    }
+    if let Ok(v) = NamedMap::arbitrary(&mut Unstructured::new(&data)) {
+      assert!(!v.name.0.is_empty());
+      ok_map += 1;
+    }
+  }
+  assert!(
+    ok_from >= 490,
+    "NamedFrom succeeded on only {ok_from}/{total} 64-byte inputs"
+  );
+  assert!(
+    ok_map >= 490,
+    "NamedMap succeeded on only {ok_map}/{total} 64-byte inputs"
+  );
+}
