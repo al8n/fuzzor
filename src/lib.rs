@@ -11,6 +11,8 @@ use syn::{
 
 mod attrs;
 mod codegen;
+#[cfg(test)]
+mod goldens;
 mod test_attr;
 
 use attrs::{ContainerAttrs, FieldAttrs, VariantAttrs};
