@@ -1,0 +1,35 @@
+[package]
+name = "quickcheck-richderive"
+version = "0.4.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/quickcheck-richderive"
+description = "A `#[derive(Arbitrary)]` proc-macro emitting native `quickcheck::Arbitrary` impls (arbitrary + shrink)."
+keywords = ["quickcheck", "quickcheck-derive", "arbitrary", "testing", "fuzzing"]
+categories = ["development-tools::testing", "rust-patterns"]
+
+[features]
+default = ["std"]
+# Generated `shrink` returns `::std::boxed::Box<dyn Iterator<…>>`.
+std = ["fuzzor/std"]
+# no-std: generated `shrink` returns an internally aliased
+# `alloc::boxed::Box<dyn Iterator<…>>` instead. (A container
+# `#[quickcheck(box = "…")]` overrides either default.)
+alloc = ["fuzzor/alloc"]
+
+[dependencies]
+fuzzor = { workspace = true, features = ["quickcheck"] }
+
+[dev-dependencies]
+quickcheck.workspace = true
+trybuild.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
