@@ -12,11 +12,17 @@ use crate::{
   recursion::{Place, check_end, check_rules},
 };
 
-/// A suffix that avoids colliding with any `__fuzzor_*` const parameter of `generics`.
+/// A suffix that avoids colliding with any `__fuzzor_*` const or lifetime parameter of `generics`.
 pub(crate) fn hygiene_suffix(generics: &Generics) -> String {
-  generics
+  let names = generics
     .const_params()
     .map(|param| param.ident.to_string())
+    .chain(
+      generics
+        .lifetimes()
+        .map(|param| param.lifetime.ident.to_string()),
+    );
+  names
     .filter(|name| name.starts_with("__fuzzor_"))
     .map(|name| name.len())
     .max()
@@ -249,5 +255,48 @@ pub(crate) fn bound_map(
           + ::core::iter::Extend<(#key_ty, #value_ty)>
       ),
     );
+  }
+}
+
+/// Refuses `shrink` and `box` on a library that does not shrink.
+pub(crate) fn check_no_shrink(item: &Item, library: Library, name: &str) -> syn::Result<()> {
+  let group = item.groups.get(library);
+  if let Some(shrink) = &group.shrink {
+    return Err(Error::new_spanned(
+      shrink.function(),
+      format!("`{name}` has no `shrink`"),
+    ));
+  }
+  if let Some(boxed) = &group.boxed {
+    return Err(Error::new_spanned(
+      boxed,
+      format!("`{name}` has no `shrink`, so `box` has no meaning here"),
+    ));
+  }
+  let check_fields = |fields: &crate::model::Fields| -> syn::Result<()> {
+    for field in fields.as_slice() {
+      if let Some(shrink) = &field.groups.get(library).shrink {
+        return Err(Error::new_spanned(
+          shrink.function(),
+          format!("`{name}` has no `shrink`"),
+        ));
+      }
+    }
+    Ok(())
+  };
+  match &item.body {
+    Body::Struct(fields) => check_fields(fields),
+    Body::Enum(variants) => {
+      for variant in variants {
+        if let Some(shrink) = &variant.groups.get(library).shrink {
+          return Err(Error::new_spanned(
+            shrink.function(),
+            format!("`{name}` has no `shrink`"),
+          ));
+        }
+        check_fields(&variant.fields)?;
+      }
+      Ok(())
+    }
   }
 }

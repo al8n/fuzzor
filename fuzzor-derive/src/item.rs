@@ -9,6 +9,47 @@ use syn::{Data, DeriveInput, Error, Path, parse_quote};
 
 use crate::attrs;
 
+/// Reads a type with no attributes into the model, inferring direct recursion only.
+pub(crate) fn read_plain(input: &DeriveInput) -> syn::Result<Item> {
+  let scope = Scope {
+    name: Some(&input.ident),
+    generics: Some(&input.generics),
+    recursive: Recursive::Inferred,
+  };
+  let fields = |declared: &syn::Fields| {
+    let read = declared
+      .iter()
+      .map(|declared| {
+        let mut field = Field::new(Layer::read(&declared.ty, &scope));
+        field.name = declared.ident.clone();
+        field
+      })
+      .collect();
+    match declared {
+      syn::Fields::Named(_) => Fields::Named(read),
+      syn::Fields::Unnamed(_) => Fields::Unnamed(read),
+      syn::Fields::Unit => Fields::Unit,
+    }
+  };
+  let body = match &input.data {
+    Data::Struct(data) => Body::Struct(fields(&data.fields)),
+    Data::Enum(data) => Body::Enum(
+      data
+        .variants
+        .iter()
+        .map(|variant| Variant::new(variant.ident.clone(), fields(&variant.fields)))
+        .collect(),
+    ),
+    Data::Union(_) => return Err(Error::new_spanned(input, "a union cannot be derived")),
+  };
+  Ok(Item::new(
+    input.ident.clone(),
+    input.generics.clone(),
+    body,
+    Paths::default(),
+  ))
+}
+
 pub(crate) fn read(input: &DeriveInput) -> syn::Result<Item> {
   let (spec, recursive) = attrs::parse_recursive_spec(input)?;
   let mut recursive = recursive.into_iter();

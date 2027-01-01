@@ -3,6 +3,8 @@
 pub mod cycle;
 pub mod range;
 
+#[cfg(feature = "arbitrary")]
+pub mod arbitrary;
 #[cfg(feature = "quickcheck")]
 pub mod quickcheck;
 

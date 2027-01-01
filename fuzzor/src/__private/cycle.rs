@@ -35,6 +35,23 @@ pub trait Cycle<L> {
 
 pub struct Quickcheck;
 
+#[cfg_attr(feature = "arbitrary", doc = "```compile_fail,E0391")]
+#[cfg_attr(not(feature = "arbitrary"), doc = "```ignore")]
+/// use fuzzor::{
+///   ArbitraryArbitrary,
+///   arbitrary::{Arbitrary, Unstructured},
+/// };
+///
+/// #[derive(ArbitraryArbitrary)]
+/// struct A(Vec<B>);
+///
+/// #[derive(ArbitraryArbitrary)]
+/// struct B(Box<A>);
+///
+/// let _ = A::arbitrary(&mut Unstructured::new(&[]));
+/// ```
+pub struct Arbitrary;
+
 /// Asks a type of which nobody knows whether it has a [`Cycle`]: where it has one, the inherent
 /// items win over those of [`Foreign`].
 pub struct Probe<L, T: ?Sized>(PhantomData<L>, PhantomData<T>);

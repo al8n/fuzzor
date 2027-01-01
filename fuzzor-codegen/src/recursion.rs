@@ -597,7 +597,7 @@ fn shares_reach(
       if marked {
         quote!(#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
       } else {
-        quote!((!#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::USES_PARAM || #rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES))
+        quote!(!#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::USES_PARAM || #rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
       }
     });
   Some(quote!(#(#takers)||*))

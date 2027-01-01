@@ -16,8 +16,10 @@ default = ["std"]
 std = ["fuzzor-derive/std"]
 alloc = ["fuzzor-derive/alloc"]
 quickcheck = ["dep:quickcheck"]
+arbitrary = ["dep:arbitrary"]
 
 [dependencies]
+arbitrary = { workspace = true, optional = true }
 fuzzor-derive.workspace = true
 quickcheck = { workspace = true, optional = true }
 
