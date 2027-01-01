@@ -13,6 +13,7 @@ pub mod derive;
 mod emit;
 pub mod layers;
 pub mod model;
+pub mod proptest;
 pub mod quickcheck;
 mod recursion;
 pub mod test_attr;

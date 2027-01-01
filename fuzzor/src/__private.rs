@@ -5,6 +5,8 @@ pub mod range;
 
 #[cfg(feature = "arbitrary")]
 pub mod arbitrary;
+#[cfg(all(feature = "proptest", any(feature = "std", feature = "alloc")))]
+pub mod proptest;
 #[cfg(feature = "quickcheck")]
 pub mod quickcheck;
 

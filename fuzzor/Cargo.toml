@@ -13,14 +13,16 @@ categories = ["development-tools::testing", "rust-patterns"]
 
 [features]
 default = ["std"]
-std = ["fuzzor-derive/std"]
-alloc = ["fuzzor-derive/alloc"]
+std = ["fuzzor-derive/std", "proptest?/std"]
+alloc = ["fuzzor-derive/alloc", "proptest?/alloc", "proptest?/no_std"]
 quickcheck = ["dep:quickcheck"]
 arbitrary = ["dep:arbitrary"]
+proptest = ["dep:proptest"]
 
 [dependencies]
 arbitrary = { workspace = true, optional = true }
 fuzzor-derive.workspace = true
+proptest = { workspace = true, optional = true }
 quickcheck = { workspace = true, optional = true }
 
 [dev-dependencies]

@@ -1,5 +1,5 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
   "fuzzor-codegen",
   "fuzzor-derive",
@@ -21,6 +21,7 @@ fuzzor-codegen = { version = "0.1.0", path = "fuzzor-codegen" }
 fuzzor-derive = { version = "0.1.0", path = "fuzzor-derive", default-features = false }
 fuzzor = { version = "0.1.0", path = "fuzzor", default-features = false }
 proc-macro2 = { version = "1", default-features = false }
+proptest = { version = "1", default-features = false }
 quickcheck = { version = "1.1", default-features = false }
 quote = { version = "1", default-features = false }
 syn = { version = "3", default-features = false, features = ["clone-impls", "derive", "parsing", "printing", "full", "extra-traits"] }

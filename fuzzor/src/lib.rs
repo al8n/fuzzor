@@ -36,12 +36,24 @@ extern crate std;
 #[cfg(feature = "arbitrary")]
 #[cfg_attr(docsrs, doc(cfg(feature = "arbitrary")))]
 pub use ::arbitrary;
+#[cfg(all(feature = "proptest", any(feature = "std", feature = "alloc")))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(all(feature = "proptest", any(feature = "std", feature = "alloc"))))
+)]
+pub use ::proptest;
 #[cfg(feature = "quickcheck")]
 #[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
 pub use ::quickcheck;
 #[cfg(feature = "arbitrary")]
 #[cfg_attr(docsrs, doc(cfg(feature = "arbitrary")))]
 pub use fuzzor_derive::ArbitraryArbitrary;
+#[cfg(all(feature = "proptest", any(feature = "std", feature = "alloc")))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(all(feature = "proptest", any(feature = "std", feature = "alloc"))))
+)]
+pub use fuzzor_derive::ProptestArbitrary;
 #[cfg(feature = "quickcheck")]
 #[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
 pub use fuzzor_derive::QuickcheckArbitrary;
@@ -51,10 +63,10 @@ pub use fuzzor_derive::StandaloneQuickcheckArbitrary as __StandaloneQuickcheckAr
 pub use fuzzor_derive::quickcheck as __quickcheck_macro;
 pub use fuzzor_derive::quickcheck;
 
-#[cfg(feature = "quickcheck")]
+#[cfg(any(feature = "quickcheck", feature = "proptest"))]
 mod budget;
-#[cfg(feature = "quickcheck")]
-#[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
+#[cfg(any(feature = "quickcheck", feature = "proptest"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "quickcheck", feature = "proptest"))))]
 pub use budget::Budget;
 
 #[doc(hidden)]
