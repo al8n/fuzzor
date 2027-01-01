@@ -134,6 +134,15 @@ struct NotArbitrary;
 #[derive(Clone, Debug, PartialEq, ProptestArbitrary)]
 struct PhantomOnly<T>(u8, PhantomData<T>);
 
+type Ptr<T> = Box<T>;
+
+#[derive(Clone, Debug, PartialEq, ProptestArbitrary)]
+enum AliasedPtrExpr {
+  Leaf,
+  Add(Ptr<Self>, Ptr<Self>),
+  Mul(Ptr<Self>, Ptr<Self>),
+}
+
 nodes! {
   User: |s| over(&s.friends);
   Tree: |s| join(s.left.iter().map(|t| t.nodes()).chain(s.right.iter().map(|t| t.nodes())));
@@ -330,4 +339,18 @@ fn shrinking_ends_and_generic_phantom_work() {
     .new_tree(&mut runner)
     .unwrap()
     .current();
+}
+
+#[test]
+fn aliased_pointer_terminates_at_zero_budget() {
+  on_a_small_stack(|| {
+    let mut runner = TestRunner::deterministic();
+    let strat = any_with::<AliasedPtrExpr>(Budget::new(0));
+    for _ in 0..50 {
+      assert_eq!(
+        strat.new_tree(&mut runner).unwrap().current(),
+        AliasedPtrExpr::Leaf
+      );
+    }
+  });
 }

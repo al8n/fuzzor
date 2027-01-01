@@ -134,6 +134,15 @@ struct NotRand;
 #[derive(Clone, Debug, PartialEq, RandDistribution)]
 struct PhantomOnly<T>(u8, PhantomData<T>);
 
+type Ptr<T> = Box<T>;
+
+#[derive(Clone, Debug, PartialEq, RandDistribution)]
+enum AliasedPtrExpr {
+  Leaf,
+  Add(Ptr<Self>, Ptr<Self>),
+  Mul(Ptr<Self>, Ptr<Self>),
+}
+
 #[derive(Clone, Debug, PartialEq, RandDistribution)]
 struct GenericR<R, FuzzorR>(R, FuzzorR);
 
@@ -323,4 +332,20 @@ fn nested_lists_sample_iter_and_phantom_work() {
   let _: GenericR<u8, bool> = rng.random();
   let _: Borrowed<'_> = rng.random();
   let _: CoreFlat = rng.random();
+}
+
+#[test]
+fn aliased_pointer_terminates_at_zero_budget() {
+  on_a_small_stack(|| {
+    let mut rng = SmallRng::seed_from_u64(0x0A11_A5ED);
+    for _ in 0..200 {
+      assert_eq!(
+        rng.sample::<AliasedPtrExpr, _>(Budget::new(0)),
+        AliasedPtrExpr::Leaf
+      );
+    }
+    for _ in 0..200 {
+      let _: AliasedPtrExpr = rng.random();
+    }
+  });
 }

@@ -356,3 +356,22 @@ fn generic_and_phantom_bounds() {
   let _ = UserWithIds::arbitrary(&mut Unstructured::new(&buf)).unwrap();
   let _ = PhantomOnly::<NotArbitrary>::arbitrary(&mut Unstructured::new(&buf)).unwrap();
 }
+
+type Ptr<T> = Box<T>;
+
+#[derive(Clone, Debug, PartialEq, ArbitraryArbitrary)]
+enum AliasedPtrExpr {
+  Leaf,
+  Add(Ptr<Self>, Ptr<Self>),
+  Mul(Ptr<Self>, Ptr<Self>),
+}
+
+#[test]
+fn aliased_pointer_terminates_on_empty_input() {
+  on_a_small_stack(|| {
+    assert_eq!(
+      AliasedPtrExpr::arbitrary(&mut Unstructured::new(&[])).unwrap(),
+      AliasedPtrExpr::Leaf
+    );
+  });
+}
