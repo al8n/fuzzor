@@ -478,3 +478,19 @@ fn recursive_leaves_and_try_through_recover_while_non_recursive_errors_stay() {
     let _ = MappedFolder::arbitrary(&mut Unstructured::new(&ff)).unwrap();
   });
 }
+
+#[test]
+fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
+  on_a_small_stack(|| {
+    let a = StmtA::arbitrary(&mut Unstructured::new(&[])).unwrap();
+    assert!(
+      matches!(a, StmtA::Expr(ref e) if matches!(**e, StmtExprA::Lit(0))),
+      "{a:?}"
+    );
+    let b = StmtB::arbitrary(&mut Unstructured::new(&[])).unwrap();
+    assert!(
+      matches!(b, StmtB::Expr(ref e) if matches!(**e, StmtExprB::Lit(0))),
+      "{b:?}"
+    );
+  });
+}

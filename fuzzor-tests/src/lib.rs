@@ -9,6 +9,7 @@ pub mod arbitrary_words {
     borrow::Cow,
     collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque},
     hash::{BuildHasherDefault, DefaultHasher},
+    sync::{Arc, Mutex},
   };
 
   pub use super::GoodMarker;
@@ -106,6 +107,7 @@ pub mod proptest_words {
 
   pub type Several<T> = Vec<T>;
   pub type Id = u16;
+  pub type SharedPtr<T> = Box<T>;
 
   pub fn hello() -> fuzzor::proptest::strategy::Just<String> {
     fuzzor::proptest::strategy::Just("hello".into())
@@ -160,6 +162,7 @@ pub mod rand_words {
 
   pub type Several<T> = Vec<T>;
   pub type Id = u16;
+  pub type SharedPtr<T> = Box<T>;
   pub type AliasText = String;
   pub type AliasIndex = usize;
 
@@ -219,6 +222,8 @@ use std::{
 
 /// Marker required only by `IntoIterator` on `&IndexSet<T, S>`.
 pub trait BorrowMarker {}
+
+pub type SharedPtr<T> = Box<T>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GoodMarker;

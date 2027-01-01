@@ -405,3 +405,18 @@ fn singleton_float_range_and_large_weights_hold() {
   }
   assert!(first > 120 && second > 120, "{first}:{second}");
 }
+
+#[test]
+fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
+  on_a_small_stack(|| {
+    let mut runner = TestRunner::deterministic();
+    let sa = any_with::<StmtA>(Budget::new(0));
+    let sb = any_with::<StmtB>(Budget::new(0));
+    for _ in 0..32 {
+      let a = sa.new_tree(&mut runner).unwrap().current();
+      assert!(matches!(a, StmtA::Expr(_)), "{a:?}");
+      let b = sb.new_tree(&mut runner).unwrap().current();
+      assert!(matches!(b, StmtB::Expr(_)), "{b:?}");
+    }
+  });
+}

@@ -114,15 +114,15 @@ impl<L, T: Cycle<L> + ?Sized> Probe<L, T> {
   }
 }
 
-/// The answers for a type without a [`Cycle`]: it may well take a share, and it ends, but a
-/// variant holding it is not as shallow as a flat variant.
+/// The answers for a type without a [`Cycle`]: it may well take a share, and it ends, but its
+/// height is withheld below 4 steps so any known way out through another type wins first.
 pub trait Foreign {
   const TAKES: bool = true;
   const USES_PARAM: bool = false;
   const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: () = ();
 
-  fn height(_fuel: u32) -> Option<u32> {
-    Some(1)
+  fn height(fuel: u32) -> Option<u32> {
+    (fuel >= 4).then_some(4)
   }
 }
 

@@ -286,3 +286,16 @@ fn len_ceiling_stands_above_lower_bound() {
   assert!(list_lens.len() > 1, "collapsed list lengths: {list_lens:?}");
   assert!(text_lens.len() > 1, "collapsed text lengths: {text_lens:?}");
 }
+
+#[test]
+fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
+  on_a_small_stack(|| {
+    let mut g = Gen::new(0);
+    for _ in 0..32 {
+      let a = StmtA::arbitrary(&mut g);
+      assert!(matches!(a, StmtA::Expr(_)), "{a:?}");
+      let b = StmtB::arbitrary(&mut g);
+      assert!(matches!(b, StmtB::Expr(_)), "{b:?}");
+    }
+  });
+}

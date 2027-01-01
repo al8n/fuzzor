@@ -487,6 +487,50 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtA {
+        Expr(Box<StmtExprA>),
+        Shared(SharedPtr<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtExprA {
+        Lit(u8),
+        Block(Vec<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtB {
+        Shared(SharedPtr<StmtB>),
+        Expr(Box<StmtExprB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtExprB {
+        Lit(u8),
+        Block(Vec<StmtB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 
@@ -1352,6 +1396,50 @@ fn write_arbitrary(out: &mut String) {
       );
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Debug)]
+      pub enum StmtA {
+        Expr(Box<StmtExprA>),
+        Shared(Arc<Mutex<StmtA>>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Debug)]
+      pub enum StmtExprA {
+        Lit(u8),
+        Block(Vec<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Debug)]
+      pub enum StmtB {
+        Shared(Arc<Mutex<StmtB>>),
+        Expr(Box<StmtExprB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Debug)]
+      pub enum StmtExprB {
+        Lit(u8),
+        Block(Vec<StmtB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -2089,6 +2177,50 @@ fn write_proptest(out: &mut String) {
       variants[1].weight = expr(parse_quote!(2_200_000_000u32));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtA {
+        Expr(Box<StmtExprA>),
+        Shared(SharedPtr<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtExprA {
+        Lit(u8),
+        Block(Vec<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtB {
+        Shared(SharedPtr<StmtB>),
+        Expr(Box<StmtExprB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtExprB {
+        Lit(u8),
+        Block(Vec<StmtB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
 }
 
 fn write_rand(out: &mut String) {
@@ -2800,5 +2932,49 @@ fn write_rand(out: &mut String) {
       ranged.len = expr(parse_quote!(1..=8));
       ranged.each = Some(Box::new(range(parse_quote!('ä'..='ö'))));
     },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtA {
+        Expr(Box<StmtExprA>),
+        Shared(SharedPtr<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtExprA {
+        Lit(u8),
+        Block(Vec<StmtA>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtB {
+        Shared(SharedPtr<StmtB>),
+        Expr(Box<StmtExprB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Expr"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum StmtExprB {
+        Lit(u8),
+        Block(Vec<StmtB>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
   );
 }

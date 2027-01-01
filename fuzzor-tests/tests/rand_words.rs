@@ -390,3 +390,16 @@ fn text_draws_ascii_half_the_time_with_and_without_len() {
     );
   }
 }
+
+#[test]
+fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
+  on_a_small_stack(|| {
+    let mut rng = SmallRng::seed_from_u64(0x57A7);
+    for _ in 0..32 {
+      let a: StmtA = rng.sample(Budget::new(0));
+      assert!(matches!(a, StmtA::Expr(_)), "{a:?}");
+      let b: StmtB = rng.sample(Budget::new(0));
+      assert!(matches!(b, StmtB::Expr(_)), "{b:?}");
+    }
+  });
+}
