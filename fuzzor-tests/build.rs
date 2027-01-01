@@ -2625,4 +2625,28 @@ fn write_rand(out: &mut String) {
       rules(item, "text").len = expr(parse_quote!(128..=256));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum Choice<T> {
+        Empty,
+        Value(T),
+      }
+    },
+    |item| {
+      let Body::Enum(variants) = &mut item.body else {
+        unreachable!()
+      };
+      variants[0].weight = expr(parse_quote!(Self::EMPTY_WEIGHT));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct InlineSelfBound<T: Tag<Self>>(pub T);
+    },
+    |_| {},
+  );
 }

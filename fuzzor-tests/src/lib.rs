@@ -167,6 +167,14 @@ pub mod rand_words {
     }
   }
 
+  pub trait Tag<X> {}
+
+  impl Tag<InlineSelfBound<u8>> for u8 {}
+
+  impl<T> Choice<T> {
+    pub const EMPTY_WEIGHT: u32 = 3;
+  }
+
   include!(concat!(env!("OUT_DIR"), "/rand_words.rs"));
 }
 

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Spacing, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::{Error, Expr, ExprLit, ExprRange, Lit, Member, Type};
 
@@ -577,21 +577,36 @@ pub(crate) struct Cycle {
 }
 
 /// Replaces `Self` with the type's own name and parameters in code written outside an `impl` for
-/// the type itself.
+/// the type itself. When followed by `::`, wraps `<itself>` so generic associated paths stay valid
+/// in both expression and type position.
 pub(crate) fn replace_self(tokens: TokenStream, itself: &TokenStream) -> TokenStream {
-  tokens
-    .into_iter()
-    .flat_map(|tree| match tree {
-      TokenTree::Ident(ident) if ident == "Self" => itself.clone().into_iter().collect(),
+  let mut out = Vec::new();
+  let mut iter = tokens.into_iter().peekable();
+  while let Some(tree) = iter.next() {
+    match tree {
+      TokenTree::Ident(ident) if ident == "Self" => {
+        let mut look = iter.clone();
+        let followed_by_path = matches!(
+          (look.next(), look.next()),
+          (Some(TokenTree::Punct(a)), Some(TokenTree::Punct(b)))
+            if a.as_char() == ':' && a.spacing() == Spacing::Joint && b.as_char() == ':'
+        );
+        if followed_by_path {
+          out.extend(quote!(<#itself>));
+        } else {
+          out.extend(itself.clone());
+        }
+      }
       TokenTree::Group(group) => {
         let mut rebuilt =
           proc_macro2::Group::new(group.delimiter(), replace_self(group.stream(), itself));
         rebuilt.set_span(group.span());
-        vec![TokenTree::Group(rebuilt)]
+        out.push(TokenTree::Group(rebuilt));
       }
-      other => vec![other],
-    })
-    .collect()
+      other => out.push(other),
+    }
+  }
+  out.into_iter().collect()
 }
 
 /// The types that no share is handed to.

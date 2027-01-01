@@ -336,3 +336,18 @@ fn len_ceiling_stands_above_lower_bound() {
   assert!(list_lens.len() > 1, "collapsed list lengths: {list_lens:?}");
   assert!(text_lens.len() > 1, "collapsed text lengths: {text_lens:?}");
 }
+
+#[test]
+fn generic_self_path_and_inline_self_bound_compile_and_generate() {
+  let mut rng = SmallRng::seed_from_u64(0xCAFE);
+  let (mut empty, mut value) = (0usize, 0usize);
+  for _ in 0..400 {
+    match rng.random::<Choice<u8>>() {
+      Choice::Empty => empty += 1,
+      Choice::Value(_) => value += 1,
+    }
+  }
+  // 3:1 weight ratio.
+  assert!(empty > value * 2, "{empty}:{value}");
+  let _: InlineSelfBound<u8> = rng.random();
+}
