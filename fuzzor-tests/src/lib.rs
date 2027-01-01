@@ -1,0 +1,111 @@
+//! Types whose implementations `build.rs` writes from models, without a macro.
+
+#![allow(missing_docs)]
+
+include!(concat!(env!("OUT_DIR"), "/words.rs"));
+
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+
+use fuzzor::quickcheck::Gen;
+
+/// Even numbers alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Even(pub u32);
+
+impl TryFrom<u32> for Even {
+  type Error = u32;
+
+  fn try_from(n: u32) -> Result<Self, u32> {
+    if n % 2 == 0 { Ok(Self(n)) } else { Err(n) }
+  }
+}
+
+impl From<u8> for Even {
+  fn from(n: u8) -> Self {
+    Self(u32::from(n) * 2)
+  }
+}
+
+impl Even {
+  pub fn new(n: u32) -> Option<Self> {
+    Self::try_from(n).ok()
+  }
+}
+
+pub fn hello(_: &mut Gen) -> String {
+  "hello".into()
+}
+
+pub fn to_empty(text: &str) -> Box<dyn Iterator<Item = String>> {
+  Box::new((!text.is_empty()).then(String::new).into_iter())
+}
+
+pub fn limits() -> std::ops::RangeInclusive<i64> {
+  -20..=-10
+}
+
+pub fn seven() -> u8 {
+  7
+}
+
+pub fn ordered((a, b): (u32, u32)) -> (u32, u32) {
+  (a.min(b), a.max(b))
+}
+
+/// A list that quickcheck has no implementation for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArrayVec<T, const N: usize>(pub Vec<T>);
+
+impl<T, const N: usize> FromIterator<T> for ArrayVec<T, N> {
+  fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
+    let values: Vec<T> = values.into_iter().collect();
+    assert!(values.len() <= N, "more than {N} values");
+    Self(values)
+  }
+}
+
+impl<T, const N: usize> IntoIterator for ArrayVec<T, N> {
+  type Item = T;
+  type IntoIter = std::vec::IntoIter<T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.into_iter()
+  }
+}
+
+impl<'a, T, const N: usize> IntoIterator for &'a ArrayVec<T, N> {
+  type Item = &'a T;
+  type IntoIter = std::slice::Iter<'a, T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.iter()
+  }
+}
+
+/// A foreign list collecting `T` directly (no backing-array convention).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThinVec<T>(pub Vec<T>);
+
+impl<T> FromIterator<T> for ThinVec<T> {
+  fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
+    Self(values.into_iter().collect())
+  }
+}
+
+impl<T> IntoIterator for ThinVec<T> {
+  type Item = T;
+  type IntoIter = std::vec::IntoIter<T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.into_iter()
+  }
+}
+
+impl<'a, T> IntoIterator for &'a ThinVec<T> {
+  type Item = &'a T;
+  type IntoIter = std::slice::Iter<'a, T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.iter()
+  }
+}
