@@ -1,0 +1,19 @@
+[package]
+name = "fuzzor-tests"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Runs what fuzzor-codegen writes for models that a build script fills."
+publish = false
+
+[dependencies]
+fuzzor = { workspace = true, features = ["std", "quickcheck"] }
+
+[build-dependencies]
+fuzzor-codegen.workspace = true
+quote.workspace = true
+syn.workspace = true
+
+[lints]
+workspace = true

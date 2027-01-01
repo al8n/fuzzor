@@ -4,6 +4,7 @@ members = [
   "fuzzor-codegen",
   "fuzzor-derive",
   "fuzzor",
+  "fuzzor-tests",
   "quickcheck-richderive",
 ]
 
