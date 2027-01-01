@@ -215,3 +215,12 @@ fn whole_type_through_shares_the_budget() {
     }
   });
 }
+
+#[test]
+fn array_elements_inside_two_arg_arrayvec() {
+  holds(|v: &Blocks| {
+    assert!(v.items.0.len() <= 8, "{v:?}");
+  });
+  let least = least(Blocks::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
+  assert!(least.items.0.is_empty());
+}

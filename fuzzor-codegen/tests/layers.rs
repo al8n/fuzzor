@@ -119,3 +119,26 @@ fn a_type_named_in_capitals() {
   let layer = Layer::read(&parse_quote!(Vec<Page<AST>>), &scope);
   assert_eq!(short(&layer), "list(cycle)");
 }
+
+#[test]
+fn two_arg_vecs_keep_array_elements() {
+  let cases: Vec<(Type, &str)> = vec![
+    (parse_quote!(ArrayVec<[u8; 8]>), "fixed list(leaf)"),
+    (parse_quote!(ArrayVec<[u8; 4], 8>), "fixed list([leaf])"),
+    (parse_quote!(ArrayVec<[u8; 4], N>), "fixed list([leaf])"),
+    (parse_quote!(SmallVec<[String; 4]>), "foreign list(text)"),
+    (parse_quote!(SmallVec<[u8; 4], 8>), "foreign list([leaf])"),
+    (parse_quote!(TinyVec<[u8; 4]>), "foreign list(leaf)"),
+    (parse_quote!(TinyVec<[u8; 4], 8>), "foreign list([leaf])"),
+    (parse_quote!(ThinVec<[u8; 4]>), "foreign list(leaf)"),
+    (parse_quote!(ThinVec<[u8; 4], A>), "foreign list([leaf])"),
+  ];
+  for (ty, expected) in cases {
+    assert_eq!(
+      short(&read(ty.clone(), Recursive::Inferred)),
+      expected,
+      "{}",
+      quote::ToTokens::to_token_stream(&ty)
+    );
+  }
+}

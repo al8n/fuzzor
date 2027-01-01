@@ -391,6 +391,18 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Blocks {
+        pub items: ArrayVec<[u8; 4], 8>,
+      }
+    },
+    |item| {
+      rules(item, "items").len = expr(parse_quote!(0..=8));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 }

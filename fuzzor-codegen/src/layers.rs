@@ -218,10 +218,20 @@ impl Scope<'_> {
               native: false,
               fixed: true,
             };
-            return Kind::List(fixed, read(element(inner)));
+            let item = if value_argument_count(segment) == 1 {
+              element(inner)
+            } else {
+              inner
+            };
+            return Kind::List(fixed, read(item));
           }
           ("SmallVec" | "TinyVec" | "ThinVec", [inner, ..]) => {
-            return Kind::List(foreign, read(element(inner)));
+            let item = if value_argument_count(segment) == 1 {
+              element(inner)
+            } else {
+              inner
+            };
+            return Kind::List(foreign, read(item));
           }
           ("BTreeSet" | "HashSet", [inner, ..]) => return Kind::Set(native, read(inner)),
           ("IndexSet", [inner, ..]) => return Kind::Set(foreign, read(inner)),
@@ -373,6 +383,17 @@ fn arguments(segment: &PathSegment) -> Vec<&Type> {
       })
       .collect(),
     _ => Vec::new(),
+  }
+}
+
+fn value_argument_count(segment: &PathSegment) -> usize {
+  match &segment.arguments {
+    PathArguments::AngleBracketed(given) => given
+      .args
+      .iter()
+      .filter(|arg| matches!(arg, GenericArgument::Type(_) | GenericArgument::Const(_)))
+      .count(),
+    _ => 0,
   }
 }
 
