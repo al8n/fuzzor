@@ -81,3 +81,31 @@ impl<'a, T, const N: usize> IntoIterator for &'a ArrayVec<T, N> {
     self.0.iter()
   }
 }
+
+/// A foreign list collecting `T` directly (no backing-array convention).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThinVec<T>(pub Vec<T>);
+
+impl<T> FromIterator<T> for ThinVec<T> {
+  fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
+    Self(values.into_iter().collect())
+  }
+}
+
+impl<T> IntoIterator for ThinVec<T> {
+  type Item = T;
+  type IntoIter = std::vec::IntoIter<T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.into_iter()
+  }
+}
+
+impl<'a, T> IntoIterator for &'a ThinVec<T> {
+  type Item = &'a T;
+  type IntoIter = std::slice::Iter<'a, T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.iter()
+  }
+}

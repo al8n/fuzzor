@@ -239,3 +239,12 @@ fn generic_binary_heap_infers_from_iterator_bound() {
   let least = least(Queue::<u8>::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
   assert!(least.items.is_empty());
 }
+
+#[test]
+fn array_elements_inside_thin_vec() {
+  holds(|v: &ThinBlocks| {
+    assert!(v.items.0.iter().all(|block| block.len() == 4), "{v:?}");
+  });
+  let least = least(ThinBlocks::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
+  assert!(least.items.0.is_empty());
+}

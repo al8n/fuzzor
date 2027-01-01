@@ -230,7 +230,7 @@ impl Scope<'_> {
             };
             return Kind::List(fixed, read(item));
           }
-          ("SmallVec" | "TinyVec" | "ThinVec", [inner, ..]) => {
+          ("SmallVec" | "TinyVec", [inner, ..]) => {
             let item = if value_argument_count(segment) == 1 {
               element(inner)
             } else {
@@ -238,6 +238,7 @@ impl Scope<'_> {
             };
             return Kind::List(foreign, read(item));
           }
+          ("ThinVec", [inner, ..]) => return Kind::List(foreign, read(inner)),
           ("BTreeSet" | "HashSet", [inner, ..]) => return Kind::Set(native, read(inner)),
           ("IndexSet", [inner, ..]) => return Kind::Set(foreign, read(inner)),
           ("BTreeMap" | "HashMap", [key, value, ..]) => {

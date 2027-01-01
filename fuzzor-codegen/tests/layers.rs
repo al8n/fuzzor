@@ -130,7 +130,11 @@ fn two_arg_vecs_keep_array_elements() {
     (parse_quote!(SmallVec<[u8; 4], 8>), "foreign list([leaf])"),
     (parse_quote!(TinyVec<[u8; 4]>), "foreign list(leaf)"),
     (parse_quote!(TinyVec<[u8; 4], 8>), "foreign list([leaf])"),
-    (parse_quote!(ThinVec<[u8; 4]>), "foreign list(leaf)"),
+    (parse_quote!(ThinVec<[u8; 4]>), "foreign list([leaf])"),
+    (
+      parse_quote!(thin_vec::ThinVec<[u8; 4]>),
+      "foreign list([leaf])",
+    ),
     (parse_quote!(ThinVec<[u8; 4], A>), "foreign list([leaf])"),
   ];
   for (ty, expected) in cases {

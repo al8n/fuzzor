@@ -431,6 +431,16 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ThinBlocks {
+        pub items: ThinVec<[u8; 4]>,
+      }
+    },
+    |_| {},
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 }
