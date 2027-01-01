@@ -441,6 +441,19 @@ fn main() {
     |_| {},
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct RangedKeyTree {
+        pub children: BTreeMap<Id, RangedKeyTree>,
+      }
+    },
+    |item| {
+      mark_recursive(item, "children", Recursive::Yes);
+      rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 
@@ -1114,6 +1127,19 @@ fn write_arbitrary(out: &mut String) {
         expr(parse_quote!(|_| Ok(VariantGroupDemo::Custom(99))));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct RangedKeyTree {
+        pub children: BTreeMap<Id, RangedKeyTree>,
+      }
+    },
+    |item| {
+      mark_recursive(item, "children", Recursive::Yes);
+      rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -1713,6 +1739,19 @@ fn write_proptest(out: &mut String) {
       rules(item, "list").len = expr(parse_quote!(1..=2));
       rules(item, "set").len = expr(parse_quote!(1..=2));
       rules(item, "map").len = expr(parse_quote!(1..=2));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct RangedKeyTree {
+        pub children: BTreeMap<Id, RangedKeyTree>,
+      }
+    },
+    |item| {
+      mark_recursive(item, "children", Recursive::Yes);
+      rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
     },
   );
 }
@@ -2325,6 +2364,19 @@ fn write_rand(out: &mut String) {
       rules(item, "list").len = expr(parse_quote!(1..=2));
       rules(item, "set").len = expr(parse_quote!(1..=2));
       rules(item, "map").len = expr(parse_quote!(1..=2));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct RangedKeyTree {
+        pub children: BTreeMap<Id, RangedKeyTree>,
+      }
+    },
+    |item| {
+      mark_recursive(item, "children", Recursive::Yes);
+      rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
     },
   );
 }

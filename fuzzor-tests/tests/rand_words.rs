@@ -289,3 +289,14 @@ fn mutual_cycle_without_end_panics_cleanly() {
     std::panic::resume_unwind(payload);
   }
 }
+
+#[test]
+fn ranged_alias_key_holds_under_recursive_map() {
+  fn check(tree: &RangedKeyTree) {
+    for (k, v) in &tree.children {
+      assert!((1..=9).contains(k), "key {k} out of range 1..=9");
+      check(v);
+    }
+  }
+  on_a_small_stack(|| holds(|v: &RangedKeyTree| check(v)));
+}

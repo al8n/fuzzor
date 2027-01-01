@@ -248,3 +248,14 @@ fn array_elements_inside_thin_vec() {
   let least = least(ThinBlocks::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
   assert!(least.items.0.is_empty());
 }
+
+#[test]
+fn ranged_alias_key_holds_under_recursive_map() {
+  fn check(tree: &RangedKeyTree) {
+    for (k, v) in &tree.children {
+      assert!((1..=9).contains(k), "key {k} out of range 1..=9");
+      check(v);
+    }
+  }
+  on_a_small_stack(|| holds(|v: &RangedKeyTree| check(v)));
+}

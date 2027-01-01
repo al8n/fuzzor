@@ -16,7 +16,7 @@ use crate::{
   },
   layers::{Kind, Layer, Pointer, Role, is_phantom_data},
   model::{Arg, Body, By, Item, Library, Make, Rules, Through},
-  recursion::{Place, cycle, fits, make_takes, variant_height},
+  recursion::{Place, cycle, fits, layer_is_recursive, make_takes, variant_height},
 };
 
 const LIBRARY: Library = Library::Arbitrary;
@@ -363,7 +363,7 @@ impl<'a> Emitter<'a> {
 
   fn layer(&self, layer: &Layer, rules: &Rules, shared: bool) -> TokenStream {
     let (u, arb, lt, rt) = (&self.u, self.arb, &self.lt, &self.rt);
-    if !layer.is_recursive() {
+    if !layer_is_recursive(layer, rules) {
       if shared {
         return self.layer(layer, rules, false);
       }
@@ -416,6 +416,10 @@ impl<'a> Emitter<'a> {
         let ch = inside(self.make(&a_char(), each, false));
         quote!(#rt::text(#u, #len, #ch))
       }
+      Kind::Leaf(_) if rules.range.is_some() => {
+        let range = rules.range.as_ref().unwrap().value();
+        quote!(#rt::range(#u, #range))
+      }
       Kind::Leaf(leaf) if leaf.role != Role::Plain => {
         if leaf.role == Role::Cycle {
           if leaf.arguments.is_empty() {
@@ -431,23 +435,24 @@ impl<'a> Emitter<'a> {
         let ty = &layer.ty;
         quote!(<#ty as #arb::Arbitrary<#lt>>::arbitrary(#u))
       }
-      Kind::Leaf(_) => match &rules.range {
-        Some(range) => {
-          let range = range.value();
-          quote!(#rt::range(#u, #range))
-        }
-        None if is_phantom_data(&layer.ty) => {
+      Kind::Leaf(_) => {
+        if is_phantom_data(&layer.ty) {
           quote!(::core::result::Result::Ok(::core::marker::PhantomData))
+        } else {
+          self.arbitrary(layer)
         }
-        None => self.arbitrary(layer),
-      },
+      }
     }
   }
 
   /// Tuple parts that go round each receive their own slice via `part`.
   fn tuple(&self, parts: &[(&Layer, &Rules)], shared: bool) -> TokenStream {
     let (u, p, rt) = (&self.u, &self.p, &self.rt);
-    let takers = usize::from(shared) * parts.iter().filter(|(part, _)| part.is_recursive()).count();
+    let takers = usize::from(shared)
+      * parts
+        .iter()
+        .filter(|(part, rules)| layer_is_recursive(part, rules))
+        .count();
     if takers <= 1 {
       let values = parts.iter().map(|(part, rules)| {
         let expr = self.make(part, rules, shared);
@@ -457,7 +462,7 @@ impl<'a> Emitter<'a> {
     }
     let (mut cuts, mut values) = (Vec::new(), Vec::new());
     for (part, rules) in parts {
-      if part.is_recursive() {
+      if layer_is_recursive(part, rules) {
         let index = cuts.len();
         let following = takers - 1 - index;
         let slice = format_ident!("{p}_t{index}", span = p.span());
@@ -523,7 +528,7 @@ impl<'a> Emitter<'a> {
 
   fn hint_through(&self, through: &Through) -> TokenStream {
     match (&through.by, &through.source) {
-      (By::From | By::Map(_), Some((source, rules))) if !source.is_recursive() => {
+      (By::From | By::Map(_), Some((source, rules))) if !layer_is_recursive(source, rules) => {
         self.hint_make(source, rules)
       }
       _ => open_hint(),
@@ -532,7 +537,7 @@ impl<'a> Emitter<'a> {
 
   fn hint_layer(&self, layer: &Layer, rules: &Rules) -> TokenStream {
     let (arb, lt, depth) = (self.arb, &self.lt, &self.depth);
-    if layer.is_recursive() {
+    if layer_is_recursive(layer, rules) {
       return open_hint();
     }
     if rules.is_empty() && known(layer) {

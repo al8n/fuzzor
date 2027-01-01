@@ -20,6 +20,7 @@ pub mod arbitrary_words {
   }
 
   pub type Several<T> = Vec<T>;
+  pub type Id = u16;
 
   pub fn hello(_: &mut fuzzor::arbitrary::Unstructured<'_>) -> fuzzor::arbitrary::Result<String> {
     Ok("hello".into())
@@ -65,6 +66,7 @@ pub mod proptest_words {
   }
 
   pub type Several<T> = Vec<T>;
+  pub type Id = u16;
 
   pub fn hello() -> fuzzor::proptest::strategy::Just<String> {
     fuzzor::proptest::strategy::Just("hello".into())
@@ -114,6 +116,7 @@ pub mod rand_words {
   }
 
   pub type Several<T> = Vec<T>;
+  pub type Id = u16;
   pub type AliasText = String;
   pub type AliasIndex = usize;
 
@@ -160,6 +163,8 @@ pub mod rand_words {
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 use fuzzor::quickcheck::Gen;
+
+pub type Id = u16;
 
 /// Even numbers alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

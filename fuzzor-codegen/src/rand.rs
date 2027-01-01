@@ -14,7 +14,7 @@ use crate::{
   },
   layers::{Kind, Layer, Role, is_phantom_data},
   model::{Arg, Body, By, Item, Library, Make, Rules, Through},
-  recursion::{Place, cycle, fits, make_takes, replace_self, variant_height},
+  recursion::{Place, cycle, fits, layer_is_recursive, make_takes, replace_self, variant_height},
 };
 
 const LIBRARY: Library = Library::Rand;
@@ -308,7 +308,7 @@ impl<'a> Emitter<'a> {
   }
 
   fn layer(&self, layer: &Layer, rules: &Rules, shared: bool, what: &str) -> TokenStream {
-    if !layer.is_recursive() && shared {
+    if !layer_is_recursive(layer, rules) && shared {
       return self.layer(layer, rules, false, what);
     }
     let (rng, r, b, rand, rt) = (&self.rng, &self.r, &self.b, self.rand, &self.rt);
@@ -359,6 +359,10 @@ impl<'a> Emitter<'a> {
         let ch = self.make(&a_char(), each, false, what);
         quote!(#rt::text(#b, #len, #r, |#r: &mut #rng| #ch))
       }
+      Kind::Leaf(_) if rules.range.is_some() => {
+        let range = rules.range.as_ref().unwrap().value();
+        quote!(#rt::range(#r, #range))
+      }
       Kind::Leaf(leaf) if leaf.role != Role::Plain => {
         if leaf.role == Role::Cycle {
           if leaf.arguments.is_empty() {
@@ -374,18 +378,14 @@ impl<'a> Emitter<'a> {
         let ty = &layer.ty;
         quote!(<#rt::Budget as #rand::distr::Distribution<#ty>>::sample(&#b, #r))
       }
-      Kind::Leaf(_) => match &rules.range {
-        Some(range) => {
-          let range = range.value();
-          quote!(#rt::range(#r, #range))
-        }
-        None if is_phantom_data(&layer.ty) => quote!(::core::marker::PhantomData),
-        None if layer.generic => {
+      Kind::Leaf(_) => {
+        if is_phantom_data(&layer.ty) {
+          quote!(::core::marker::PhantomData)
+        } else if layer.generic {
           let ty = &layer.ty;
           self.bound_budget(ty);
           quote!(<#rt::Budget as #rand::distr::Distribution<#ty>>::sample(&#b, #r))
-        }
-        None => {
+        } else {
           let ty = &layer.ty;
           quote!({
             #[allow(unused_imports)]
@@ -393,14 +393,17 @@ impl<'a> Emitter<'a> {
             (&&#rt::Leaf::<#ty>::new()).fill(#r, #b)
           })
         }
-      },
+      }
     }
   }
 
   /// Recursive parts in a tuple divide the share among them.
   fn tuple(&self, parts: &[(&Layer, &Rules)], shared: bool, what: &str) -> TokenStream {
     let b = &self.b;
-    let takers = parts.iter().filter(|(part, _)| part.is_recursive()).count() as u32;
+    let takers = parts
+      .iter()
+      .filter(|(part, rules)| layer_is_recursive(part, rules))
+      .count() as u32;
     let values = parts
       .iter()
       .map(|(part, rules)| self.make(part, rules, shared, what));

@@ -13,7 +13,7 @@ use crate::{
   },
   layers::{Kind, Layer, Pointer, Role, is_phantom_data},
   model::{Body, By, Item, Library, Make, Rules, Through},
-  recursion::{Place, cycle, fits, make_takes, variant_height},
+  recursion::{Place, cycle, fits, layer_is_recursive, make_takes, variant_height},
 };
 
 const LIBRARY: Library = Library::Proptest;
@@ -315,7 +315,7 @@ impl<'a> Emitter<'a> {
   ) -> TokenStream {
     let (b, pt, rt) = (&self.b, self.pt, &self.rt);
     let runtime = &self.item.paths.runtime;
-    if !layer.is_recursive() {
+    if !layer_is_recursive(layer, rules) {
       if shared {
         return self.layer(layer, rules, false, false, what);
       }
@@ -402,6 +402,10 @@ impl<'a> Emitter<'a> {
         };
         quote!(#rt::text(#text_budget, #len, #ch))
       }
+      Kind::Leaf(_) if rules.range.is_some() => {
+        let range = rules.range.as_ref().unwrap().value();
+        quote!(#rt::range(#range))
+      }
       Kind::Leaf(leaf) if leaf.role == Role::Itself => {
         let ty = &layer.ty;
         quote!(<#ty as #pt::arbitrary::Arbitrary>::arbitrary_with(#b))
@@ -427,16 +431,13 @@ impl<'a> Emitter<'a> {
           }
         }
       }
-      Kind::Leaf(_) => match &rules.range {
-        Some(range) => {
-          let range = range.value();
-          quote!(#rt::range(#range))
-        }
-        None if is_phantom_data(&layer.ty) => {
+      Kind::Leaf(_) => {
+        if is_phantom_data(&layer.ty) {
           quote!(#pt::strategy::Strategy::boxed(#pt::strategy::Just(::core::marker::PhantomData)))
+        } else {
+          self.arbitrary(layer)
         }
-        None => self.arbitrary(layer),
-      },
+      }
     }
   }
 
@@ -448,7 +449,10 @@ impl<'a> Emitter<'a> {
     what: &str,
   ) -> TokenStream {
     let (b, pt) = (&self.b, self.pt);
-    let takers = parts.iter().filter(|(part, _)| part.is_recursive()).count() as u32;
+    let takers = parts
+      .iter()
+      .filter(|(part, rules)| layer_is_recursive(part, rules))
+      .count() as u32;
     let strategies: Vec<TokenStream> = parts
       .iter()
       .map(|(part, rules)| self.make(part, rules, shared, marked, what))
