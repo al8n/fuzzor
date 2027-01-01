@@ -1,0 +1,6 @@
+=== struct Whole ===
+const _ : () = { # [automatically_derived] # [allow (unknown_lints , non_local_definitions)] impl :: quickcheck :: Arbitrary for Whole { fn arbitrary (__quickcheck_g : & mut :: quickcheck :: Gen) -> Self { build_whole (__quickcheck_g) } fn shrink (& self) -> :: std :: boxed :: Box < dyn :: core :: iter :: Iterator < Item = Self >> { shrink_whole (self) } } } ;
+=== struct OnlyWith ===
+const _ : () = { # [automatically_derived] # [allow (unknown_lints , non_local_definitions)] impl :: quickcheck :: Arbitrary for OnlyWith { fn arbitrary (__quickcheck_g : & mut :: quickcheck :: Gen) -> Self { build_only (__quickcheck_g) } fn shrink (& self) -> :: std :: boxed :: Box < dyn :: core :: iter :: Iterator < Item = Self >> { :: std :: boxed :: Box :: new (:: core :: iter :: empty ()) } } } ;
+=== struct FieldGen ===
+const _ : () = { # [automatically_derived] # [allow (unknown_lints , non_local_definitions)] impl :: quickcheck :: Arbitrary for FieldGen { fn arbitrary (__quickcheck_g : & mut :: quickcheck :: Gen) -> Self { FieldGen (:: quickcheck :: Arbitrary :: arbitrary (__quickcheck_g)) } fn shrink (& self) -> :: std :: boxed :: Box < dyn :: core :: iter :: Iterator < Item = Self >> { shrink_field_derived (self) } } } ;
