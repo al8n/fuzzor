@@ -24,7 +24,8 @@ const LIBRARY: Library = Library::Arbitrary;
 /// Writes the implementation of `arbitrary::Arbitrary` for a type.
 ///
 /// Each recursive field reads from its own slice of the remaining octets (`left / (n - k + 2)`),
-/// so every value ends whatever the input. `size_hint` and `try_size_hint` do not recurse.
+/// so every value ends whatever the input, except across a cycle inside a type that is not read
+/// (such as `Result<_, Box<Self>>`). `size_hint` and `try_size_hint` do not recurse.
 ///
 /// # Errors
 ///

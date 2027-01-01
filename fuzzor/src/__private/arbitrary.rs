@@ -1,7 +1,8 @@
 //! What an implementation of `arbitrary::Arbitrary` calls.
 //!
 //! Each recursive place reads from a slice of the octets that are left, so every value ends
-//! whatever the input.
+//! whatever the input, except across a cycle inside a type that is not read (such as
+//! `Result<_, Box<Self>>`).
 
 // arbitrary links the standard library in every build.
 #[cfg(not(feature = "std"))]
