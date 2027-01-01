@@ -401,3 +401,52 @@ fn names_and_parameters() {
   let _ = Same::arbitrary(&mut g).shrink().count();
   let _ = Marked::<NotArbitrary, 3>::arbitrary(&mut g).shrink().next();
 }
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+enum IfBlock {
+  If(#[quickcheck(recursive)] Box<Conditional>),
+  Block(#[quickcheck(recursive)] Box<Block>),
+}
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct Conditional(
+  #[quickcheck(recursive)] IfBlock,
+  #[quickcheck(recursive)] IfBlock,
+  #[quickcheck(recursive)] IfBlock,
+);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct Block(#[quickcheck(recursive)] Vec<IfBlock>);
+
+#[test]
+fn indirect_cycle_picks_a_terminating_variant() {
+  on_a_small_stack(|| {
+    let mut g = Gen::from_size_and_seed(100, 7);
+    for _ in 0..1000 {
+      let _ = IfBlock::arbitrary(&mut g);
+    }
+  });
+}
+
+#[derive(Clone, Debug, QuickcheckArbitrary)]
+enum Endless {
+  Step(#[quickcheck(recursive)] Box<EndlessStep>),
+}
+
+#[derive(Clone, Debug, QuickcheckArbitrary)]
+struct EndlessStep(#[quickcheck(recursive)] Box<Endless>);
+
+#[test]
+#[should_panic(expected = "every `Endless` would hold another `Endless` without end")]
+fn mutual_cycle_without_end_panics_cleanly() {
+  let handle = std::thread::Builder::new()
+    .stack_size(512 * 1024)
+    .spawn(|| {
+      let mut g = Gen::from_size_and_seed(1, 1);
+      let _ = Endless::arbitrary(&mut g);
+    })
+    .unwrap();
+  if let Err(payload) = handle.join() {
+    std::panic::resume_unwind(payload);
+  }
+}

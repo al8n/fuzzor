@@ -77,10 +77,9 @@ fn source<'a>(make: &'a Make, layer: &'a Layer) -> Option<&'a Layer> {
   }
 }
 
-/// How a value ends when no budget is left. The first that there is among the variants of an enum
-/// is taken.
+/// How a value ends when no budget is left, seen from one type alone.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum End {
+enum End {
   /// Nothing in it goes round.
   Flat,
   /// Everything that goes round can be empty.
@@ -92,7 +91,7 @@ pub(crate) enum End {
 }
 
 impl End {
-  pub(crate) fn of_all(places: &[Place<'_>]) -> Self {
+  fn of_all(places: &[Place<'_>]) -> Self {
     places.iter().map(Place::end).max().unwrap_or(Self::Flat)
   }
 
@@ -253,6 +252,186 @@ fn starts_above_zero(arg: &Arg) -> bool {
   matches!(&**start, Expr::Lit(ExprLit { lit: Lit::Int(n), .. }) if n.base10_digits() != "0")
 }
 
+fn library_marker(library: Library) -> TokenStream {
+  match library {
+    Library::Quickcheck => quote!(Quickcheck),
+    Library::Arbitrary => quote!(Arbitrary),
+    Library::Proptest => quote!(Proptest),
+    Library::Rand => quote!(Rand),
+  }
+}
+
+/// Whether `make` draws from a layer that goes round.
+pub(crate) fn make_takes(make: &Make) -> bool {
+  match make {
+    Make::Through(through) => through
+      .source
+      .as_ref()
+      .is_some_and(|(layer, rules)| source_takes(layer, rules)),
+    Make::Typed | Make::Default | Make::Always(_) => false,
+  }
+}
+
+fn source_takes(layer: &Layer, rules: &Rules) -> bool {
+  match &rules.make {
+    Make::Typed => layer.is_recursive(),
+    Make::Default | Make::Always(_) => false,
+    Make::Through(_) => make_takes(&rules.make),
+  }
+}
+
+/// The cycle leaf types that a value must hold even when no budget is left.
+fn required_types<'a>(places: &'a [Place<'_>]) -> Vec<&'a Type> {
+  let mut out = Vec::new();
+  for place in places {
+    if !place.takes || place.generate.is_some() {
+      continue;
+    }
+    must_hold_make(place.layer, &place.rules, &mut out);
+  }
+  dedup_types(&mut out);
+  out
+}
+
+fn dedup_types(types: &mut Vec<&Type>) {
+  let mut seen = HashSet::new();
+  types.retain(|ty| seen.insert(ty.to_token_stream().to_string()));
+}
+
+fn must_hold_make<'a>(layer: &'a Layer, rules: &'a Rules, out: &mut Vec<&'a Type>) {
+  match &rules.make {
+    Make::Typed => must_hold_layer(layer, out),
+    Make::Default | Make::Always(_) => {}
+    Make::Through(through) => {
+      if let Some((source, rules)) = &through.source {
+        must_hold_make(source, rules, out);
+      }
+    }
+  }
+}
+
+fn must_hold_layer<'a>(layer: &'a Layer, out: &mut Vec<&'a Type>) {
+  if !layer.is_recursive() {
+    return;
+  }
+  match &layer.kind {
+    Kind::Optional(_) | Kind::List(..) | Kind::Set(..) | Kind::Map(..) => {}
+    Kind::Leaf(_) => out.push(&layer.ty),
+    _ => {
+      for inner in layer.inner() {
+        must_hold_layer(inner, out);
+      }
+    }
+  }
+}
+
+fn height_body(req: &[&Type], rt: &syn::Path, marker: &TokenStream) -> TokenStream {
+  if req.is_empty() {
+    return quote! {
+      if __fuzzor_fuel == 0 {
+        ::core::option::Option::None
+      } else {
+        ::core::option::Option::Some(1)
+      }
+    };
+  }
+  quote! {
+    if __fuzzor_fuel == 0 {
+      return ::core::option::Option::None;
+    }
+    let mut __fuzzor_h: u32 = 0;
+    #(
+      match #rt::cycle::Probe::<#rt::cycle::#marker, #req>::height(__fuzzor_fuel - 1) {
+        ::core::option::Option::Some(__fuzzor_n) => {
+          if __fuzzor_n > __fuzzor_h {
+            __fuzzor_h = __fuzzor_n;
+          }
+        }
+        ::core::option::Option::None => return ::core::option::Option::None,
+      }
+    )*
+    ::core::option::Option::Some(__fuzzor_h.saturating_add(1))
+  }
+}
+
+/// A function expression `fn(u32) -> Option<u32>` giving the lowest height of one variant.
+pub(crate) fn variant_height(
+  item: &Item,
+  library: Library,
+  places: &[Place<'_>],
+  generated: bool,
+) -> TokenStream {
+  let rt = &item.paths.runtime;
+  let marker = library_marker(library);
+  let body = if generated {
+    height_body(&[], rt, &marker)
+  } else {
+    let req = required_types(places);
+    height_body(&req, rt, &marker)
+  };
+  quote!(|__fuzzor_fuel: u32| -> ::core::option::Option<u32> { #body })
+}
+
+fn item_height(item: &Item, library: Library, rt: &syn::Path, marker: &TokenStream) -> TokenStream {
+  let group = item.groups.get(library);
+  let make = group.make.clone().or(&item.make);
+  if group.generate.is_some() {
+    return height_body(&[], rt, marker);
+  }
+  match &make {
+    Make::Default | Make::Always(_) => height_body(&[], rt, marker),
+    Make::Through(through) => {
+      let mut req = Vec::new();
+      if let Some((source, rules)) = &through.source {
+        must_hold_make(source, rules, &mut req);
+      }
+      dedup_types(&mut req);
+      height_body(&req, rt, marker)
+    }
+    Make::Typed => match &item.body {
+      Body::Struct(fields) => {
+        let places = Place::all(fields, library);
+        let req = required_types(&places);
+        height_body(&req, rt, marker)
+      }
+      Body::Enum(variants) => {
+        let mut weights = Vec::new();
+        let mut heights = Vec::new();
+        for variant in variants.iter().filter(|variant| !variant.skip) {
+          let vgroup = variant.groups.get(library);
+          let weight = vgroup
+            .weight
+            .as_ref()
+            .or(variant.weight.as_ref())
+            .map_or_else(|| quote!(1u32), Arg::value);
+          let places = Place::all(&variant.fields, library);
+          let height = variant_height(item, library, &places, vgroup.generate.is_some());
+          weights.push(weight);
+          heights.push(height);
+        }
+        quote! {
+          if __fuzzor_fuel == 0 {
+            return ::core::option::Option::None;
+          }
+          let mut __fuzzor_best: ::core::option::Option<u32> = ::core::option::Option::None;
+          #(
+            if (#weights) != 0 {
+              let __fuzzor_v: fn(u32) -> ::core::option::Option<u32> = #heights;
+              if let ::core::option::Option::Some(__fuzzor_h) = __fuzzor_v(__fuzzor_fuel) {
+                __fuzzor_best = ::core::option::Option::Some(match __fuzzor_best {
+                  ::core::option::Option::Some(__fuzzor_cur) if __fuzzor_cur < __fuzzor_h => __fuzzor_cur,
+                  _ => __fuzzor_h,
+                });
+              }
+            }
+          )*
+          __fuzzor_best
+        }
+      }
+    },
+  }
+}
+
 /// The constants of a type that tell a cycle which nobody named, and the checks of the fields
 /// that were named.
 ///
@@ -261,12 +440,7 @@ fn starts_above_zero(arg: &Arg) -> bool {
 /// that name and the places of the types.
 pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) -> Cycle {
   let rt = &item.paths.runtime;
-  let marker = match library {
-    Library::Quickcheck => quote!(Quickcheck),
-    Library::Arbitrary => quote!(Arbitrary),
-    Library::Proptest => quote!(Proptest),
-    Library::Rand => quote!(Rand),
-  };
+  let marker = library_marker(library);
   let group = item.groups.get(library);
   let make = group.make.clone().or(&item.make);
   let whole = group.generate.is_some() || make != Make::Typed;
@@ -276,6 +450,9 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
   if let (None, Make::Through(through)) = (&group.generate, &make) {
     if let Some((source, _)) = &through.source {
       ask(source, &mut asked);
+      if make_takes(&make) {
+        named.extend(shares_reach(source, rt, &marker));
+      }
     }
   }
   if !whole {
@@ -288,10 +465,10 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
       }
     }
   }
-  let mut seen = HashSet::new();
-  asked.retain(|ty| seen.insert(ty.to_token_stream().to_string()));
+  dedup_types(&mut asked);
 
   let takes = whole || variants.iter().flatten().any(|place| place.takes);
+  let height = item_height(item, library, rt, &marker);
   let name = &item.name;
   let (impl_generics, ty_generics, where_clause) = item.generics.split_for_impl();
   let plain = item.generics.params.is_empty();
@@ -318,11 +495,15 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
       #[allow(unused_imports)]
       use #rt::cycle::Foreign as _;
       #[automatically_derived]
+      #[allow(unused_braces, clippy::all)]
       impl #impl_generics #rt::cycle::Cycle<#rt::cycle::#marker> for #name #ty_generics #where_clause {
         const TAKES: bool = #takes;
         const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: () = {
           #(let () = #rt::cycle::Probe::<#rt::cycle::#marker, #asked>::MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE;)*
         };
+        fn height(__fuzzor_fuel: u32) -> ::core::option::Option<u32> {
+          #height
+        }
       }
       #beside
     },

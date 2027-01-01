@@ -9,7 +9,7 @@ use syn::{Error, Ident, LitStr, Member, Path, Type, WherePredicate, parse_quote}
 use crate::{
   layers::{Kind, Layer, Pointer, Role},
   model::{Arg, Body, By, Item, Library, Make, Rules, Through},
-  recursion::{End, Place, check_end, check_rules, cycle, fits},
+  recursion::{Place, check_end, check_rules, cycle, fits, make_takes, variant_height},
 };
 
 const LIBRARY: Library = Library::Quickcheck;
@@ -70,7 +70,7 @@ impl<'a> Emitter<'a> {
 
   fn expand(self) -> syn::Result<TokenStream> {
     let Self {
-      item, qc, rt, g, ..
+      item, qc, rt, g, b, ..
     } = &self;
     let group = item.groups.get(LIBRARY);
     let variants: Vec<Vec<Place<'_>>> = match &item.body {
@@ -116,7 +116,13 @@ impl<'a> Emitter<'a> {
           &rules,
           item.bounds.is_empty() && group.bounds.is_empty(),
         )?;
-        self.make(&itself, &rules, false, &item.name.to_string())
+        let shared = make_takes(make);
+        let value = self.make(&itself, &rules, shared, &item.name.to_string());
+        if shared {
+          quote!({ let [#b] = #rt::shares(#g); #value })
+        } else {
+          value
+        }
       }
     };
     let shrink = match &group.shrink {
@@ -219,31 +225,27 @@ impl<'a> Emitter<'a> {
       .map(|variant| {
         let group = &variant.groups.quickcheck;
         let places = Place::all(&variant.fields, LIBRARY);
-        let end = match group.generate {
-          Some(_) => End::Flat,
-          None => End::of_all(&places),
-        };
-        (variant, group, places, end)
+        (variant, group, places)
       })
       .collect();
-    let Some(first) = made.iter().map(|(.., end)| *end).min() else {
+    if made.is_empty() {
       return Err(Error::new(
         variants
           .first()
           .map_or_else(|| self.item.name.span(), |variant| variant.name.span()),
         "there is no variant to make: every one is skipped",
       ));
-    };
+    }
     let mut choices = Vec::new();
     let mut arms = Vec::new();
-    for (index, (variant, group, places, end)) in made.iter().enumerate() {
+    for (index, (variant, group, places)) in made.iter().enumerate() {
       let weight = group
         .weight
         .as_ref()
         .or(variant.weight.as_ref())
         .map_or_else(|| quote!(1), Arg::value);
-      let ends = *end == first;
-      choices.push(quote!((#weight, #ends)));
+      let height = variant_height(self.item, LIBRARY, places, group.generate.is_some());
+      choices.push(quote!((#weight, #height)));
       let name = &variant.name;
       let value = match &group.generate {
         Some(function) => self.call(function, quote!(make), quote!(#g)),
@@ -255,8 +257,9 @@ impl<'a> Emitter<'a> {
       };
       arms.push(quote!(#index => #value,));
     }
+    let type_name = LitStr::new(&self.item.name.to_string(), Span::call_site());
     Ok(quote! {
-      match #rt::pick(#g, &[#(#choices),*]) {
+      match #rt::pick(#g, #type_name, &[#(#choices),*]) {
         #(#arms)*
         _ => ::core::unreachable!(),
       }

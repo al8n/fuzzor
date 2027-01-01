@@ -23,6 +23,7 @@ use super::{
 use crate::Budget;
 
 pub type Smaller<T> = Box<dyn Iterator<Item = T>>;
+pub type Height = fn(u32) -> Option<u32>;
 
 /// One number of quickcheck is 0, 1 or the greatest one time in ten, which is a bad seed: several
 /// are mixed.
@@ -59,30 +60,47 @@ pub fn shares<const N: usize>(g: &mut Gen) -> [Budget; N] {
   size(g).shares(|n| below(g, n as usize) as u32)
 }
 
-/// The number of a variant, by weight. When nothing is left, one of those marked `true`.
-#[track_caller]
-pub fn pick(g: &mut Gen, variants: &[(u32, bool)]) -> usize {
-  let spent = g.size() <= 1;
-  let weight = |&(weight, ends): &(u32, bool)| if spent && !ends { 0 } else { weight as usize };
-  let mut all: usize = variants.iter().map(weight).sum();
-  let ignored = all == 0;
-  if ignored {
-    all = variants.iter().map(|(weight, _)| *weight as usize).sum();
-  }
-  assert!(all > 0, "the weights of all variants are 0");
+fn weighted(g: &mut Gen, all: usize, weights: impl IntoIterator<Item = usize>) -> usize {
   let mut at = below(g, all);
-  for (i, variant) in variants.iter().enumerate() {
-    let weight = if ignored {
-      variant.0 as usize
-    } else {
-      weight(variant)
-    };
+  for (i, weight) in weights.into_iter().enumerate() {
     if at < weight {
       return i;
     }
     at -= weight;
   }
   unreachable!()
+}
+
+/// The number of a variant, by weight. When nothing is left, one of those with the smallest
+/// height.
+#[track_caller]
+pub fn pick(g: &mut Gen, name: &str, variants: &[(u32, Height)]) -> usize {
+  let all: usize = variants.iter().map(|(weight, _)| *weight as usize).sum();
+  assert!(all > 0, "the weights of all variants are 0");
+  if g.size() > 1 {
+    return weighted(g, all, variants.iter().map(|(weight, _)| *weight as usize));
+  }
+  let mut heights = Vec::with_capacity(variants.len());
+  for fuel in 1..=32 {
+    heights.clear();
+    let mut least: Option<u32> = None;
+    for &(weight, height) in variants {
+      let h = if weight > 0 { height(fuel) } else { None };
+      if let Some(h) = h {
+        least = Some(least.map_or(h, |cur| cur.min(h)));
+      }
+      heights.push(h);
+    }
+    if let Some(least) = least {
+      let chosen = variants
+        .iter()
+        .zip(&heights)
+        .map(|(&(weight, _), &h)| if h == Some(least) { weight as usize } else { 0 });
+      let total: usize = chosen.clone().sum();
+      return weighted(g, total, chosen);
+    }
+  }
+  panic!("every `{name}` would hold another `{name}` without end");
 }
 
 pub fn optional<T>(

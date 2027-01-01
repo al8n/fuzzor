@@ -1,4 +1,5 @@
-//! Finds a cycle of types in which a field was not named.
+//! Finds a cycle of types in which a field was not named, and measures the height of the lowest
+//! value that ends.
 
 use core::marker::PhantomData;
 
@@ -9,24 +10,34 @@ pub trait Cycle<L> {
   /// Asks the same of every type to which no share is handed. Round a cycle that is endless, and
   /// the compiler says so, with this name.
   const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: ();
+  /// The height of the lowest value that can be made within `fuel` steps across the cycle.
+  fn height(fuel: u32) -> Option<u32>;
 }
 
 pub struct Quickcheck;
 
 /// Asks a type of which nobody knows whether it has a [`Cycle`]: where it has one, the inherent
-/// constants win over those of [`Foreign`].
+/// items win over those of [`Foreign`].
 pub struct Probe<L, T: ?Sized>(PhantomData<L>, PhantomData<T>);
 
 impl<L, T: Cycle<L> + ?Sized> Probe<L, T> {
   pub const TAKES: bool = T::TAKES;
   pub const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: () =
     T::MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE;
+
+  pub fn height(fuel: u32) -> Option<u32> {
+    T::height(fuel)
+  }
 }
 
 /// The answers for a type without a [`Cycle`]: it may well take a share, and it ends.
 pub trait Foreign {
   const TAKES: bool = true;
   const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: () = ();
+
+  fn height(_fuel: u32) -> Option<u32> {
+    Some(0)
+  }
 }
 
 impl<L, T: ?Sized> Foreign for Probe<L, T> {}

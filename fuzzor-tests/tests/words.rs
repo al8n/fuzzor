@@ -170,3 +170,48 @@ fn functions_of_one_s_own() {
   let least = least(value);
   assert_eq!((&*least.path, least.closure), ("", 0));
 }
+
+fn on_a_small_stack(f: impl FnOnce() + Send + 'static) {
+  std::thread::Builder::new()
+    .stack_size(512 * 1024)
+    .spawn(f)
+    .unwrap()
+    .join()
+    .unwrap();
+}
+
+#[test]
+fn zero_weight_flat_variant_falls_back_to_terminating_forest() {
+  fn no_empty(tree: &WeightedTree) {
+    match tree {
+      WeightedTree::Empty => panic!("weight-0 variant was chosen"),
+      WeightedTree::Forest(children) => children.iter().for_each(no_empty),
+      WeightedTree::Pair(a, b) => {
+        no_empty(a);
+        no_empty(b);
+      }
+    }
+  }
+  on_a_small_stack(|| {
+    let mut g = Gen::from_size_and_seed(100, 7);
+    for _ in 0..1000 {
+      let value = WeightedTree::arbitrary(&mut g);
+      no_empty(&value);
+    }
+  });
+}
+
+#[test]
+fn whole_type_through_shares_the_budget() {
+  fn check(tree: &ThroughTree) {
+    assert!(tree.0.len() <= 4, "len {} > 4", tree.0.len());
+    tree.0.iter().for_each(check);
+  }
+  on_a_small_stack(|| {
+    let mut g = Gen::from_size_and_seed(100, 7);
+    for _ in 0..1000 {
+      let value = ThroughTree::arbitrary(&mut g);
+      check(&value);
+    }
+  });
+}

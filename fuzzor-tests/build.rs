@@ -349,6 +349,48 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum WeightedTree {
+        Empty,
+        Forest(Vec<WeightedTree>),
+        Pair(Box<WeightedTree>, Box<WeightedTree>),
+      }
+    },
+    |item| {
+      let Body::Enum(variants) = &mut item.body else {
+        unreachable!()
+      };
+      variants[0].weight = expr(parse_quote!(0));
+      variants[1].weight = expr(parse_quote!(1));
+      variants[2].weight = expr(parse_quote!(9));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ThroughTree(pub Vec<ThroughTree>);
+    },
+    |item| {
+      let scope = Scope {
+        name: Some(&item.name),
+        generics: Some(&item.generics),
+        recursive: Recursive::Inferred,
+      };
+      let source = Layer::read(&parse_quote!(Vec<ThroughTree>), &scope);
+      let rules = Rules {
+        len: expr(parse_quote!(0..=4)),
+        ..Rules::default()
+      };
+      item.make = Make::Through(Box::new(Through {
+        source: Some((source, rules)),
+        by: By::Map(Arg::Path(parse_quote!(ThroughTree))),
+      }));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 }
