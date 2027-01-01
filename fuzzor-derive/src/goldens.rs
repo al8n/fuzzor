@@ -148,8 +148,8 @@ fn render_entries(
 ) -> String {
   let mut out = String::new();
   for (name, input) in derives {
-    let expanded = crate::expand(input)
-      .unwrap_or_else(|e| panic!("derive expansion failed for `{name}`: {e}"));
+    let expanded =
+      crate::expand(input).unwrap_or_else(|e| panic!("derive expansion failed for `{name}`: {e}"));
     let text = expanded.to_string();
     assert!(
       !text.contains("fuzzor") && !text.contains("quickcheck_richderive"),
