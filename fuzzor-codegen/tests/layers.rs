@@ -200,3 +200,36 @@ fn imported_heapless_vec_is_fixed_when_second_arg_is_constant() {
     );
   }
 }
+
+#[test]
+fn recursive_false_drops_self_naming_arguments_only() {
+  let layer = read(parse_quote!(Id<User<T, N>>), Recursive::No);
+  let [(_, leaf)] = &*layer.leaves() else {
+    panic!()
+  };
+  assert_eq!(leaf.arguments, [parse_quote!(T)]);
+
+  let plain_name: Ident = parse_quote!(PlainUser);
+  let plain_scope = Scope {
+    name: Some(&plain_name),
+    generics: None,
+    recursive: Recursive::No,
+  };
+  let layer = Layer::read(&parse_quote!(Id<PlainUser>), &plain_scope);
+  let [(_, leaf)] = &*layer.leaves() else {
+    panic!()
+  };
+  assert!(leaf.arguments.is_empty(), "{:?}", leaf.arguments);
+
+  let layer = read(parse_quote!(Id<Self>), Recursive::No);
+  let [(_, leaf)] = &*layer.leaves() else {
+    panic!()
+  };
+  assert!(leaf.arguments.is_empty(), "{:?}", leaf.arguments);
+
+  let layer = read(parse_quote!(Tagged<Other, User<u8, N>>), Recursive::No);
+  let [(_, leaf)] = &*layer.leaves() else {
+    panic!()
+  };
+  assert_eq!(leaf.arguments, [parse_quote!(Other), parse_quote!(u8)]);
+}

@@ -7,7 +7,7 @@ use quote::{ToTokens, format_ident, quote};
 use syn::{Error, Ident, LitStr, Member, Path, Type, WherePredicate, parse_quote};
 
 use crate::{
-  layers::{Kind, Layer, Pointer, Role},
+  layers::{Kind, Layer, Pointer, Role, is_phantom_data},
   model::{Arg, Body, By, Item, Library, Make, Rules, Through},
   recursion::{Place, check_end, check_rules, cycle, fits, make_takes, variant_height},
 };
@@ -463,6 +463,7 @@ impl<'a> Emitter<'a> {
           let range = range.value();
           quote!(#rt::range(#g, #range))
         }
+        None if is_phantom_data(&layer.ty) => quote!(::core::marker::PhantomData),
         None => self.arbitrary(layer),
       },
     }
@@ -607,6 +608,9 @@ impl<'a> Emitter<'a> {
     if rules.make != Make::Typed {
       return None;
     }
+    if matches!(layer.kind, Kind::Leaf(_)) && is_phantom_data(&layer.ty) {
+      return None;
+    }
     if rules.is_empty()
       && (matches!(layer.kind, Kind::Leaf(_))
         || (!layer.generic || !layer.is_recursive()) && known(layer))
@@ -709,7 +713,8 @@ fn known(layer: &Layer) -> bool {
     }
     Kind::Text { native } => *native,
     Kind::Tuple(parts) => parts.len() <= 8,
-    Kind::Optional(_) | Kind::Array(_) | Kind::Leaf(_) => true,
+    Kind::Leaf(_) => !is_phantom_data(&layer.ty),
+    Kind::Optional(_) | Kind::Array(_) => true,
   };
   own && layer.inner().into_iter().all(known)
 }

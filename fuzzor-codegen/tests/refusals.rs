@@ -364,3 +364,61 @@ fn generic_lists_bound_the_collection_when_needed() {
   let code = of(generics, Body::Struct(Fields::Unnamed(vec![plain_vec]))).unwrap();
   assert!(!code.contains("FromIterator"), "{code}");
 }
+
+#[test]
+fn uses_param_ignores_phantom_default_always_and_generate() {
+  let generics: Generics = parse_quote!(<T>);
+
+  let phantom = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![
+      field(parse_quote!(u32), &generics),
+      field(parse_quote!(PhantomData<T>), &generics),
+    ])),
+  )
+  .unwrap();
+  assert!(
+    phantom.contains("const USES_PARAM : bool = false"),
+    "{phantom}"
+  );
+
+  let mut defaulted = field(parse_quote!(T), &generics);
+  defaulted.rules.make = Make::Default;
+  let code = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![defaulted])),
+  )
+  .unwrap();
+  assert!(code.contains("const USES_PARAM : bool = false"), "{code}");
+
+  let mut always = field(parse_quote!(T), &generics);
+  always.rules.make = Make::Always(Arg::Expr(parse_quote!(todo!())));
+  let code = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![always])),
+  )
+  .unwrap();
+  assert!(code.contains("const USES_PARAM : bool = false"), "{code}");
+
+  let mut generated = field(parse_quote!(T), &generics);
+  generated.groups.quickcheck.generate = Some(Arg::Path(parse_quote!(make_t)));
+  let code = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![generated])),
+  )
+  .unwrap();
+  assert!(code.contains("const USES_PARAM : bool = false"), "{code}");
+
+  let container = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![field(
+      parse_quote!(Vec<T>),
+      &generics,
+    )])),
+  )
+  .unwrap();
+  assert!(
+    container.contains("const USES_PARAM : bool = true"),
+    "{container}"
+  );
+}

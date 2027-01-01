@@ -593,3 +593,36 @@ fn generic_foreign_list_infers_from_iterator_bound() {
   let sorted = Sorted::<u8>::arbitrary(&mut g);
   let _ = sorted.shrink().take(10).count();
 }
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct IdBare<T>(u32, PhantomData<T>);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct IdDefault<T>(u32, #[quickcheck(default)] PhantomData<T>);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct UserWithIds {
+  bare: IdBare<UserWithIds>,
+  defaulted: IdDefault<UserWithIds>,
+  self_id: IdBare<Self>,
+}
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct Tagged<K, V>(K, PhantomData<V>);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct TaggedUser {
+  #[quickcheck(recursive = false)]
+  tag: Tagged<u32, TaggedUser>,
+  #[quickcheck(recursive = false)]
+  self_tag: Tagged<u32, Self>,
+}
+
+#[test]
+fn typed_id_and_recursive_false_compile_and_shrink() {
+  let mut g = Gen::from_size_and_seed(20, 1);
+  let user = UserWithIds::arbitrary(&mut g);
+  let _ = user.shrink().take(10).count();
+  let tagged = TaggedUser::arbitrary(&mut g);
+  let _ = tagged.shrink().take(10).count();
+}

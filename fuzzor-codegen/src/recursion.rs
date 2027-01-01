@@ -8,7 +8,7 @@ use quote::{ToTokens, quote};
 use syn::{Error, Expr, ExprLit, ExprRange, Lit, Member, Type};
 
 use crate::{
-  layers::{Kind, Layer, Role, is_primitive},
+  layers::{Kind, Layer, Role, is_phantom_data, is_primitive},
   model::{Arg, Body, By, Field, Fields, Group, Item, Library, Make, Rules},
 };
 
@@ -19,6 +19,8 @@ pub(crate) struct Place<'a> {
   pub(crate) rules: Rules,
   pub(crate) generate: Option<&'a Arg>,
   pub(crate) shrink: Option<&'a Arg>,
+  /// The field was explicitly marked `recursive`.
+  pub(crate) marked: bool,
   /// It is handed a share of the budget.
   pub(crate) takes: bool,
 }
@@ -43,6 +45,7 @@ impl<'a> Place<'a> {
       rules: field.rules.overlaid(rules),
       generate: generate.as_ref(),
       shrink: shrink.as_ref(),
+      marked: field.recursive,
       takes: false,
     };
     place.takes = match place.generate {
@@ -451,7 +454,7 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
     if let Some((source, _)) = &through.source {
       ask(source, &mut asked);
       if make_takes(&make) {
-        named.extend(shares_reach(source, rt, &marker));
+        named.extend(shares_reach(source, false, rt, &marker));
       }
     }
   }
@@ -460,7 +463,7 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
       if let Some(source) = place.source() {
         ask(source, &mut asked);
         if place.takes {
-          named.extend(shares_reach(source, rt, &marker));
+          named.extend(shares_reach(source, place.marked, rt, &marker));
         }
       }
     }
@@ -468,6 +471,10 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
   dedup_types(&mut asked);
 
   let takes = whole || variants.iter().flatten().any(|place| place.takes);
+  let uses_param = !whole
+    && variants.iter().flatten().any(|place| {
+      !place.takes && place.generate.is_none() && source_uses_param(place.layer, &place.rules)
+    });
   let height = item_height(item, library, rt, &marker);
   let name = &item.name;
   let (impl_generics, ty_generics, where_clause) = item.generics.split_for_impl();
@@ -506,6 +513,7 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
       #[allow(unused_braces, clippy::all)]
       impl #impl_generics #rt::cycle::Cycle<#rt::cycle::#marker> for #name #ty_generics #where_clause {
         const TAKES: bool = #takes;
+        const USES_PARAM: bool = #uses_param;
         const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: () = {
           #(let () = #rt::cycle::Probe::<#rt::cycle::#marker, #asked>::MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE;)*
         };
@@ -552,11 +560,31 @@ fn ask<'a>(layer: &'a Layer, out: &mut Vec<&'a Type>) {
       out.extend(&leaf.arguments);
     }
   }
-  out.retain(|ty| !is_primitive(ty));
+  out.retain(|ty| !is_primitive(ty) && !is_phantom_data(ty));
+}
+
+/// Whether a generated source mentions a type parameter outside `PhantomData`.
+fn source_uses_param(layer: &Layer, rules: &Rules) -> bool {
+  match &rules.make {
+    Make::Default | Make::Always(_) => false,
+    Make::Through(through) => through
+      .source
+      .as_ref()
+      .is_some_and(|(source, rules)| source_uses_param(source, rules)),
+    Make::Typed => layer
+      .leaves()
+      .iter()
+      .any(|(leaf_layer, leaf)| !is_phantom_data(&leaf_layer.ty) && !leaf.parameters.is_empty()),
+  }
 }
 
 /// Whether one of the leaves that are handed a share passes it on. `None`: one is the type itself.
-fn shares_reach(layer: &Layer, rt: &syn::Path, marker: &TokenStream) -> Option<TokenStream> {
+fn shares_reach(
+  layer: &Layer,
+  marked: bool,
+  rt: &syn::Path,
+  marker: &TokenStream,
+) -> Option<TokenStream> {
   let leaves = layer.leaves();
   if leaves.iter().any(|(_, leaf)| leaf.role == Role::Itself) {
     return None;
@@ -566,7 +594,11 @@ fn shares_reach(layer: &Layer, rt: &syn::Path, marker: &TokenStream) -> Option<T
     .filter(|(_, leaf)| leaf.role == Role::Cycle)
     .map(|(layer, _)| {
       let ty = &layer.ty;
-      quote!(#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
+      if marked {
+        quote!(#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
+      } else {
+        quote!((!#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::USES_PARAM || #rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES))
+      }
     });
   Some(quote!(#(#takers)||*))
 }

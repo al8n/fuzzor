@@ -254,9 +254,20 @@ impl Scope<'_> {
   }
 
   fn leaf(&self, ty: &Type) -> Kind {
+    if is_phantom_data(ty) {
+      return Kind::Leaf(Leaf {
+        role: Role::Plain,
+        arguments: Vec::new(),
+        parameters: Vec::new(),
+      });
+    }
     let mut nested = Vec::new();
     collect_arguments(ty, &mut nested);
-    nested.retain(|ty| self.names_itself(ty) || !self.is_constant(ty));
+    if self.recursive == Recursive::No {
+      nested.retain(|ty| !self.is_itself(ty) && !self.names_itself(ty) && !self.is_constant(ty));
+    } else {
+      nested.retain(|ty| self.names_itself(ty) || !self.is_constant(ty));
+    }
     let role = match self.recursive {
       Recursive::No => Role::Plain,
       _ if self.is_itself(ty) => Role::Itself,
@@ -459,6 +470,19 @@ fn is_unsized(ty: &Type) -> bool {
   match ty {
     Type::Slice(_) | Type::TraitObject(_) => true,
     _ => single_segment(ty).is_some_and(|segment| segment.ident == "str"),
+  }
+}
+
+pub(crate) fn is_phantom_data(ty: &Type) -> bool {
+  match ty {
+    Type::Paren(inner) => is_phantom_data(&inner.elem),
+    Type::Group(inner) => is_phantom_data(&inner.elem),
+    Type::Path(path) if path.qself.is_none() => path
+      .path
+      .segments
+      .last()
+      .is_some_and(|segment| segment.ident == "PhantomData"),
+    _ => false,
   }
 }
 
