@@ -454,6 +454,25 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct CustomHashCollections {
+        pub map: HashMap<u8, u16, BuildHasherDefault<DefaultHasher>>,
+        pub set: HashSet<u8, BuildHasherDefault<DefaultHasher>>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Seen<T, S>(pub IndexSet<T, S>);
+    },
+    |_| {},
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 
@@ -1140,6 +1159,25 @@ fn write_arbitrary(out: &mut String) {
       rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct CustomHashCollections {
+        pub map: HashMap<u8, u16, BuildHasherDefault<DefaultHasher>>,
+        pub set: HashSet<u8, BuildHasherDefault<DefaultHasher>>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Seen<T, S>(pub IndexSet<T, S>);
+    },
+    |_| {},
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -1753,6 +1791,25 @@ fn write_proptest(out: &mut String) {
       mark_recursive(item, "children", Recursive::Yes);
       rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
     },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct CustomHashCollections {
+        pub map: HashMap<u8, u16, BuildHasherDefault<DefaultHasher>>,
+        pub set: HashSet<u8, BuildHasherDefault<DefaultHasher>>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Seen<T, S>(pub IndexSet<T, S>);
+    },
+    |_| {},
   );
 }
 
@@ -2378,5 +2435,24 @@ fn write_rand(out: &mut String) {
       mark_recursive(item, "children", Recursive::Yes);
       rules(item, "children").key = Some(Box::new(range(parse_quote!(1..=9))));
     },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct CustomHashCollections {
+        pub map: HashMap<u8, u16, BuildHasherDefault<DefaultHasher>>,
+        pub set: HashSet<u8, BuildHasherDefault<DefaultHasher>>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Seen<T, S>(pub IndexSet<T, S>);
+    },
+    |_| {},
   );
 }

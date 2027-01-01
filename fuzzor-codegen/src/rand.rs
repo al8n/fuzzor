@@ -35,6 +35,7 @@ struct Emitter<'a> {
   item: &'a Item,
   rand: &'a Path,
   rt: TokenStream,
+  suffix: String,
   rng: Ident,
   r: Ident,
   b: Ident,
@@ -62,6 +63,7 @@ impl<'a> Emitter<'a> {
       r: ident("r", &suffix),
       b: ident("b", &suffix),
       rest: ident("rest", &suffix),
+      suffix,
       bounds: RefCell::default(),
     }
   }
@@ -331,14 +333,14 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::list(#b, #shared, #len, #r, #inner))
       }
-      Kind::Set(_, inner) => {
-        bound_set(&self.bounds, layer, inner);
+      Kind::Set(collection, inner) => {
+        bound_set(&self.bounds, layer, *collection, inner, &self.suffix);
         let inner = inside(self.make(inner, each, shared, what));
         let what = LitStr::new(what, Span::call_site());
         quote!(#rt::set(#b, #shared, #len, #what, #r, #inner))
       }
-      Kind::Map(_, key, value) => {
-        bound_map(&self.bounds, layer, key, value);
+      Kind::Map(collection, key, value) => {
+        bound_map(&self.bounds, layer, *collection, key, value, &self.suffix);
         let parts = [
           (&**key, rules.key.as_deref().unwrap_or(&none)),
           (&**value, rules.value.as_deref().unwrap_or(&none)),

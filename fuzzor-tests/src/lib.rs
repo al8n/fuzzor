@@ -7,10 +7,12 @@ include!(concat!(env!("OUT_DIR"), "/words.rs"));
 pub mod arbitrary_words {
   use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque},
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque},
+    hash::{BuildHasherDefault, DefaultHasher},
   };
 
-  use super::{ArrayVec, Even, ThinVec};
+  pub use super::GoodMarker;
+  use super::{ArrayVec, Even, IndexSet, ThinVec};
 
   pub mod other {
     #[derive(Clone, Debug, PartialEq, fuzzor::ArbitraryArbitrary)]
@@ -54,9 +56,13 @@ pub mod arbitrary_words {
 }
 
 pub mod proptest_words {
-  use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+  use std::{
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque},
+    hash::{BuildHasherDefault, DefaultHasher},
+  };
 
-  use super::{ArrayVec, Even, ThinVec};
+  pub use super::GoodMarker;
+  use super::{ArrayVec, Even, IndexSet, ThinVec};
 
   pub mod other {
     #[derive(Clone, Debug, PartialEq, fuzzor::ProptestArbitrary)]
@@ -99,14 +105,18 @@ pub mod proptest_words {
 }
 
 pub mod rand_words {
-  use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+  use std::{
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque},
+    hash::{BuildHasherDefault, DefaultHasher},
+  };
 
   use fuzzor::rand::{
     Rng,
     distr::{Distribution, StandardUniform},
   };
 
-  use super::{ArrayVec, Even, ThinVec};
+  pub use super::GoodMarker;
+  use super::{ArrayVec, Even, IndexSet, ThinVec};
 
   pub mod other {
     #[derive(Clone, Debug, PartialEq, fuzzor::RandDistribution)]
@@ -160,7 +170,71 @@ pub mod rand_words {
   include!(concat!(env!("OUT_DIR"), "/rand_words.rs"));
 }
 
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+use std::{
+  collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque},
+  hash::{BuildHasherDefault, DefaultHasher},
+  marker::PhantomData,
+};
+
+/// Marker required only by `IntoIterator` on `&IndexSet<T, S>`.
+pub trait BorrowMarker {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoodMarker;
+
+impl BorrowMarker for GoodMarker {}
+
+/// A foreign generic set whose `&Self: IntoIterator` requires an extra bound beyond
+/// `FromIterator + Extend`.
+pub struct IndexSet<T, S>(pub Vec<T>, pub PhantomData<S>);
+
+impl<T: Clone, S> Clone for IndexSet<T, S> {
+  fn clone(&self) -> Self {
+    Self(self.0.clone(), PhantomData)
+  }
+}
+
+impl<T: std::fmt::Debug, S> std::fmt::Debug for IndexSet<T, S> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_tuple("IndexSet").field(&self.0).finish()
+  }
+}
+
+impl<T: PartialEq, S> PartialEq for IndexSet<T, S> {
+  fn eq(&self, other: &Self) -> bool {
+    self.0 == other.0
+  }
+}
+
+impl<T, S> FromIterator<T> for IndexSet<T, S> {
+  fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
+    Self(values.into_iter().collect(), PhantomData)
+  }
+}
+
+impl<T, S> Extend<T> for IndexSet<T, S> {
+  fn extend<I: IntoIterator<Item = T>>(&mut self, values: I) {
+    self.0.extend(values);
+  }
+}
+
+impl<T, S> IntoIterator for IndexSet<T, S> {
+  type Item = T;
+  type IntoIter = std::vec::IntoIter<T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.into_iter()
+  }
+}
+
+impl<'a, T, S: BorrowMarker> IntoIterator for &'a IndexSet<T, S> {
+  type Item = &'a T;
+  type IntoIter = std::slice::Iter<'a, T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.iter()
+  }
+}
 
 use fuzzor::quickcheck::Gen;
 

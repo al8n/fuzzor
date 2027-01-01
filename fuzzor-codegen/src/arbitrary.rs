@@ -38,6 +38,7 @@ struct Emitter<'a> {
   item: &'a Item,
   arb: &'a Path,
   rt: TokenStream,
+  suffix: String,
   lt: Lifetime,
   unify: Vec<Lifetime>,
   u: Ident,
@@ -70,6 +71,7 @@ impl<'a> Emitter<'a> {
       u: ident("u", &suffix),
       p: ident("p", &suffix),
       depth: ident("depth", &suffix),
+      suffix,
       bounds: RefCell::default(),
     }
   }
@@ -390,13 +392,13 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared));
         quote!(#rt::list(#u, #shared, #len, #inner))
       }
-      Kind::Set(_, inner) => {
-        bound_set(&self.bounds, layer, inner);
+      Kind::Set(collection, inner) => {
+        bound_set(&self.bounds, layer, *collection, inner, &self.suffix);
         let inner = inside(self.make(inner, each, shared));
         quote!(#rt::set(#u, #shared, #len, #inner))
       }
-      Kind::Map(_, key, value) => {
-        bound_map(&self.bounds, layer, key, value);
+      Kind::Map(collection, key, value) => {
+        bound_map(&self.bounds, layer, *collection, key, value, &self.suffix);
         let parts = [
           (&**key, rules.key.as_deref().unwrap_or(&none)),
           (&**value, rules.value.as_deref().unwrap_or(&none)),

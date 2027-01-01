@@ -322,3 +322,13 @@ fn ranged_alias_key_holds_under_recursive_map() {
   }
   on_a_small_stack(|| holds(|v: &RangedKeyTree| check(v)));
 }
+
+#[test]
+fn custom_hasher_and_generic_foreign_set_work() {
+  holds(|v: &CustomHashCollections| {
+    let _ = (v.map.len(), v.set.len());
+  });
+  holds(|v: &Seen<u8, GoodMarker>| {
+    let _ = v.0.0.len();
+  });
+}

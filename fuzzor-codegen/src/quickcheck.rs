@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote};
-use syn::{Ident, LitStr, Member, Path, Type, WherePredicate, parse_quote};
+use syn::{Ident, Lifetime, LitStr, Member, Path, Type, WherePredicate, parse_quote};
 
 use crate::{
   emit::{
@@ -35,6 +35,7 @@ struct Emitter<'a> {
   item: &'a Item,
   qc: &'a Path,
   rt: TokenStream,
+  suffix: String,
   /// The names of the written code. Their prefix keeps them from a constant parameter, which a
   /// pattern would take for a constant.
   g: Ident,
@@ -60,6 +61,7 @@ impl<'a> Emitter<'a> {
       v: ident("v", &suffix),
       x: ident("x", &suffix),
       out: ident("out", &suffix),
+      suffix,
       bounds: RefCell::default(),
     }
   }
@@ -307,13 +309,44 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::list(#g, #budget, #len, #inner))
       }
-      Kind::Set(_, inner) => {
-        bound_set(&self.bounds, layer, inner);
+      Kind::Set(collection, inner) => {
+        if layer.generic && !collection.native && self.visit(inner).is_some() {
+          let (ty, item) = (&layer.ty, &inner.ty);
+          let lt = Lifetime::new(&format!("'__fuzzor_it{}", self.suffix), Span::mixed_site());
+          self.bound(
+            ty,
+            quote!(::core::iter::FromIterator<#item> + ::core::iter::Extend<#item>),
+          );
+          self
+            .bounds
+            .borrow_mut()
+            .push(parse_quote!(for<#lt> &#lt #ty: ::core::iter::IntoIterator<Item = &#lt #item>));
+        } else {
+          bound_set(&self.bounds, layer, *collection, inner, &self.suffix);
+        }
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::set(#g, #budget, #len, #what, #inner))
       }
-      Kind::Map(_, key, value) => {
-        bound_map(&self.bounds, layer, key, value);
+      Kind::Map(collection, key, value) => {
+        if layer.generic
+          && !collection.native
+          && (self.visit(key).is_some() || self.visit(value).is_some())
+        {
+          let (ty, key_ty, value_ty) = (&layer.ty, &key.ty, &value.ty);
+          let lt = Lifetime::new(&format!("'__fuzzor_it{}", self.suffix), Span::mixed_site());
+          self.bound(
+            ty,
+            quote!(
+              ::core::iter::FromIterator<(#key_ty, #value_ty)>
+                + ::core::iter::Extend<(#key_ty, #value_ty)>
+            ),
+          );
+          self.bounds.borrow_mut().push(parse_quote!(
+            for<#lt> &#lt #ty: ::core::iter::IntoIterator<Item = (&#lt #key_ty, &#lt #value_ty)>
+          ));
+        } else {
+          bound_map(&self.bounds, layer, *collection, key, value, &self.suffix);
+        }
         let parts = [
           (&**key, rules.key.as_deref().unwrap_or(&none)),
           (&**value, rules.value.as_deref().unwrap_or(&none)),

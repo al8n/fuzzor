@@ -260,12 +260,14 @@ impl Scope<'_> {
             return Kind::List(foreign, read(item));
           }
           ("ThinVec", [inner, ..]) => return Kind::List(foreign, read(inner)),
-          ("BTreeSet" | "HashSet", [inner, ..]) => return Kind::Set(native, read(inner)),
-          ("IndexSet", [inner, ..]) => return Kind::Set(foreign, read(inner)),
-          ("BTreeMap" | "HashMap", [key, value, ..]) => {
+          ("BTreeSet", [inner, ..]) => return Kind::Set(native, read(inner)),
+          ("HashSet" | "IndexSet", [inner, ..]) => return Kind::Set(foreign, read(inner)),
+          ("BTreeMap", [key, value, ..]) => {
             return Kind::Map(native, read(key), read(value));
           }
-          ("IndexMap", [key, value, ..]) => return Kind::Map(foreign, read(key), read(value)),
+          ("HashMap" | "IndexMap", [key, value, ..]) => {
+            return Kind::Map(foreign, read(key), read(value));
+          }
           _ => {}
         }
       }

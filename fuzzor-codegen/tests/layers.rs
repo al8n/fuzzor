@@ -56,9 +56,15 @@ fn layers_are_read_down_to_the_leaves() {
       "list((leaf, text))",
     ),
     (
-      parse_quote!(HashMap<String, [Arc<u8>; N]>),
+      parse_quote!(BTreeMap<String, [Arc<u8>; N]>),
       "map(text, [box(leaf)])",
     ),
+    (
+      parse_quote!(HashMap<String, [Arc<u8>; N]>),
+      "foreign map(text, [box(leaf)])",
+    ),
+    (parse_quote!(BTreeSet<u8>), "set(leaf)"),
+    (parse_quote!(HashSet<u8>), "foreign set(leaf)"),
     (parse_quote!(heapless::Vec<u8, 8>), "fixed list(leaf)"),
     (parse_quote!(ArrayVec<[u8; 8]>), "fixed list(leaf)"),
     (parse_quote!(SmallVec<[String; 4]>), "foreign list(text)"),

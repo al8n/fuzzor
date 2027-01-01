@@ -8,8 +8,8 @@ use syn::{Ident, LitStr, Path, Type, WherePredicate, parse_quote};
 
 use crate::{
   emit::{
-    Prepared, a_char, active_variants, bound_list, call, check_no_shrink, hygiene_suffix, ident,
-    length, push_bound, variant_weight, where_clause, whole_layer,
+    Prepared, a_char, active_variants, bound_borrowed_iter, bound_list, call, check_no_shrink,
+    hygiene_suffix, ident, length, push_bound, variant_weight, where_clause, whole_layer,
   },
   layers::{Kind, Layer, Pointer, Role, is_phantom_data},
   model::{Body, By, Item, Library, Make, Rules, Through},
@@ -35,6 +35,7 @@ struct Emitter<'a> {
   item: &'a Item,
   pt: &'a Path,
   rt: TokenStream,
+  suffix: String,
   b: Ident,
   f: Ident,
   has_budget: bool,
@@ -51,6 +52,7 @@ impl<'a> Emitter<'a> {
       rt: quote!(#runtime::proptest),
       b: ident("b", &suffix),
       f: ident("f", &suffix),
+      suffix,
       has_budget: false,
       bounds: RefCell::default(),
     }
@@ -355,27 +357,25 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared, marked, what));
         quote!(#rt::list(#budget_opt, #len, #inner))
       }
-      Kind::Set(_, inner) => {
+      Kind::Set(collection, inner) => {
         if layer.generic {
           let (ty, item) = (&layer.ty, &inner.ty);
           self.bound(ty, quote!(::core::iter::FromIterator<#item>));
-          self
-            .bounds
-            .borrow_mut()
-            .push(parse_quote!(for<'__fuzzor_it> &'__fuzzor_it #ty: ::core::iter::IntoIterator));
+          if !collection.native {
+            bound_borrowed_iter(&self.bounds, ty, &self.suffix);
+          }
         }
         let inner = inside(self.make(inner, each, shared, marked, what));
         let what = LitStr::new(what, Span::call_site());
         quote!(#rt::set(#budget_opt, #len, #what, #inner))
       }
-      Kind::Map(_, key, value) => {
+      Kind::Map(collection, key, value) => {
         if layer.generic {
           let (ty, k, v) = (&layer.ty, &key.ty, &value.ty);
           self.bound(ty, quote!(::core::iter::FromIterator<(#k, #v)>));
-          self
-            .bounds
-            .borrow_mut()
-            .push(parse_quote!(for<'__fuzzor_it> &'__fuzzor_it #ty: ::core::iter::IntoIterator));
+          if !collection.native {
+            bound_borrowed_iter(&self.bounds, ty, &self.suffix);
+          }
         }
         let parts = [
           (&**key, rules.key.as_deref().unwrap_or(&none)),

@@ -254,6 +254,12 @@ fn generic_sets_and_maps_bound_the_collection_itself() {
     ),
     "{values}"
   );
+  assert!(
+    values.contains(
+      "for < '__fuzzor_it > & '__fuzzor_it IndexSet < K > : :: core :: iter :: IntoIterator"
+    ),
+    "{values}"
+  );
   assert!(!values.contains("Hash"), "{values}");
 }
 

@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::HashSet};
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, quote};
-use syn::{Error, Generics, Ident, Path, Type, WherePredicate, parse_quote};
+use syn::{Error, Generics, Ident, Lifetime, Path, Type, WherePredicate, parse_quote};
 
 use crate::{
   layers::{Collection, Kind, Layer},
@@ -228,7 +228,20 @@ pub(crate) fn bound_list(
   }
 }
 
-pub(crate) fn bound_set(bounds: &RefCell<Vec<WherePredicate>>, layer: &Layer, inner: &Layer) {
+pub(crate) fn bound_borrowed_iter(bounds: &RefCell<Vec<WherePredicate>>, ty: &Type, suffix: &str) {
+  let lt = Lifetime::new(&format!("'__fuzzor_it{suffix}"), Span::mixed_site());
+  bounds
+    .borrow_mut()
+    .push(parse_quote!(for<#lt> &#lt #ty: ::core::iter::IntoIterator));
+}
+
+pub(crate) fn bound_set(
+  bounds: &RefCell<Vec<WherePredicate>>,
+  layer: &Layer,
+  collection: Collection,
+  inner: &Layer,
+  suffix: &str,
+) {
   if layer.generic {
     let item = &inner.ty;
     push_bound(
@@ -236,14 +249,19 @@ pub(crate) fn bound_set(bounds: &RefCell<Vec<WherePredicate>>, layer: &Layer, in
       &layer.ty,
       quote!(::core::iter::FromIterator<#item> + ::core::iter::Extend<#item>),
     );
+    if !collection.native {
+      bound_borrowed_iter(bounds, &layer.ty, suffix);
+    }
   }
 }
 
 pub(crate) fn bound_map(
   bounds: &RefCell<Vec<WherePredicate>>,
   layer: &Layer,
+  collection: Collection,
   key: &Layer,
   value: &Layer,
+  suffix: &str,
 ) {
   if layer.generic {
     let (key_ty, value_ty) = (&key.ty, &value.ty);
@@ -255,6 +273,9 @@ pub(crate) fn bound_map(
           + ::core::iter::Extend<(#key_ty, #value_ty)>
       ),
     );
+    if !collection.native {
+      bound_borrowed_iter(bounds, &layer.ty, suffix);
+    }
   }
 }
 
