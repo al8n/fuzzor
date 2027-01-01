@@ -448,6 +448,11 @@ fn main() {
   write_arbitrary(&mut arb_out);
   let arb_path = Path::new(&env::var("OUT_DIR").unwrap()).join("arbitrary_words.rs");
   fs::write(arb_path, arb_out).unwrap();
+
+  let mut prop_out = String::new();
+  write_proptest(&mut prop_out);
+  let prop_path = Path::new(&env::var("OUT_DIR").unwrap()).join("proptest_words.rs");
+  fs::write(prop_path, prop_out).unwrap();
 }
 
 fn mark_recursive(item: &mut Item, name: &str, mode: Recursive) {
@@ -1102,6 +1107,607 @@ fn write_arbitrary(out: &mut String) {
       variants[1].groups.arbitrary.weight = expr(parse_quote!(1));
       variants[1].groups.arbitrary.generate =
         expr(parse_quote!(|_| Ok(VariantGroupDemo::Custom(99))));
+    },
+  );
+}
+
+fn write_proptest(out: &mut String) {
+  let mut write = |input: DeriveInput, say: fn(&mut Item)| {
+    let mut item = model(&input);
+    say(&mut item);
+    let written = fuzzor_codegen::proptest::expand(&item).unwrap();
+    writeln!(out, "{}\n{written}", input.to_token_stream()).unwrap();
+  };
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Numbers {
+        pub closed: u8,
+        pub open: u64,
+        pub negative: i64,
+        pub float: f64,
+        pub letter: char,
+        pub inside: Option<Box<u8>>,
+        pub all: i128,
+      }
+    },
+    |item| {
+      rules(item, "closed").range = expr(parse_quote!(1..=100));
+      rules(item, "open").range = expr(parse_quote!(5..));
+      rules(item, "negative").range = Some(Arg::Path(parse_quote!(limits)));
+      rules(item, "float").range = expr(parse_quote!(0.25..0.75));
+      rules(item, "letter").range = expr(parse_quote!('a'..='z'));
+      rules(item, "inside").range = expr(parse_quote!(10..20));
+      rules(item, "all").range = expr(parse_quote!(..));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Lengths {
+        pub list: Vec<u8>,
+        pub queue: Option<VecDeque<Vec<bool>>>,
+        pub text: String,
+        pub set: BTreeSet<u8>,
+        pub map: BTreeMap<u8, String>,
+        pub fixed: ArrayVec<u16, 4>,
+        pub array: [u8; 3],
+      }
+    },
+    |item| {
+      let list = rules(item, "list");
+      list.len = expr(parse_quote!(2..=6));
+      list.each = Some(Box::new(range(parse_quote!(1..10))));
+      rules(item, "queue").len = expr(parse_quote!(..3));
+      let text = rules(item, "text");
+      text.len = expr(parse_quote!(1..=8));
+      text.each = Some(Box::new(range(parse_quote!('ä'..='ö'))));
+      let set = rules(item, "set");
+      set.len = expr(parse_quote!(3..=5));
+      set.each = Some(Box::new(range(parse_quote!(0..6))));
+      let map = rules(item, "map");
+      map.len = expr(parse_quote!(0..=4));
+      map.key = Some(Box::new(range(parse_quote!(100..))));
+      map.value = Some(Box::new(Rules {
+        len: expr(parse_quote!(2..=2)),
+        ..Rules::default()
+      }));
+      rules(item, "fixed").len = expr(parse_quote!(0..=4));
+      rules(item, "array").each = Some(Box::new(range(parse_quote!(7..9))));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Made {
+        pub always: u8,
+        pub called: u8,
+        pub default: u8,
+        pub from: Even,
+        pub try_from: Even,
+        pub map: Even,
+        pub try_map: Even,
+        pub pair: (u32, u32),
+        pub each: Vec<Even>,
+      }
+    },
+    |item| {
+      rules(item, "always").make = Make::Always(Arg::Expr(parse_quote!(40 + 2)));
+      rules(item, "called").make = Make::Always(Arg::Path(parse_quote!(seven)));
+      rules(item, "default").make = Make::Default;
+      rules(item, "from").make = through(
+        Some((parse_quote!(u8), range(parse_quote!(1..=3)))),
+        By::From,
+      );
+      rules(item, "try_from").make = through(
+        Some((parse_quote!(u32), Rules::default())),
+        By::TryFrom { attempts: None },
+      );
+      rules(item, "map").make = through(
+        None,
+        By::Map(Arg::Expr(parse_quote!(|n: u16| Even(u32::from(n) * 2)))),
+      );
+      rules(item, "try_map").make = through(
+        None,
+        By::TryMap {
+          function: Arg::Path(parse_quote!(Even::new)),
+          attempts: expr(parse_quote!(200)),
+        },
+      );
+      rules(item, "pair").make = through(None, By::Map(Arg::Path(parse_quote!(ordered))));
+      rules(item, "each").each = Some(Box::new(Rules {
+        make: through(Some((parse_quote!(u8), Rules::default())), By::From),
+        ..Rules::default()
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Impossible {
+        pub never: u8,
+      }
+    },
+    |item| {
+      rules(item, "never").make = through(
+        None,
+        By::TryMap {
+          function: Arg::Expr(parse_quote!(|_: u8| Option::<u8>::None)),
+          attempts: expr(parse_quote!(5)),
+        },
+      );
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ImpossibleTryFrom {
+        pub never: NeverFrom,
+      }
+    },
+    |item| {
+      rules(item, "never").make = through(
+        Some((parse_quote!(u8), Rules::default())),
+        By::TryFrom {
+          attempts: expr(parse_quote!(4)),
+        },
+      );
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ImpossibleSet {
+        pub set: BTreeSet<bool>,
+      }
+    },
+    |item| {
+      rules(item, "set").len = expr(parse_quote!(5..=5));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Span {
+        pub start: u32,
+        pub end: u32,
+      }
+    },
+    |item| {
+      item.make = through(
+        Some((parse_quote!((u32, u32)), Rules::default())),
+        By::Map(Arg::Expr(parse_quote!(|(a, b): (u32, u32)| {
+          Span {
+            start: a.min(b),
+            end: a.max(b),
+          }
+        }))),
+      );
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum Weighted { Never, Seldom(u8), Often { n: u8 }, Skipped }
+    },
+    |item| {
+      let Body::Enum(variants) = &mut item.body else {
+        unreachable!()
+      };
+      variants[0].weight = expr(parse_quote!(0));
+      variants[2].weight = expr(parse_quote!(9));
+      field(&mut variants[2].fields, "n").rules.range = expr(parse_quote!(3..=5));
+      variants[3].skip = true;
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Grouped {
+        pub n: u8,
+        pub list: Vec<u8>,
+      }
+    },
+    |item| {
+      rules(item, "n").range = expr(parse_quote!(0..10));
+      let Body::Struct(fields) = &mut item.body else {
+        unreachable!()
+      };
+      field(fields, "n").groups.proptest = Group {
+        rules: range(parse_quote!(50..60)),
+        ..Group::default()
+      };
+      let list = field(fields, "list");
+      list.rules.len = expr(parse_quote!(3..=3));
+      list.groups.proptest.rules.each = Some(Box::new(range(parse_quote!(0..2))));
+      list.groups.quickcheck.rules.len = expr(parse_quote!(9..=9));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Limited {
+        pub weight: u8,
+        pub inner: Vec<(u8, Limited)>,
+        pub named: BTreeMap<String, Option<Box<Limited>>>,
+      }
+    },
+    |item| {
+      rules(item, "weight").range = expr(parse_quote!(1..=9));
+      rules(item, "inner").len = expr(parse_quote!(0..=3));
+      let named = rules(item, "named");
+      named.len = expr(parse_quote!(..=2));
+      named.key = Some(Box::new(Rules {
+        len: expr(parse_quote!(3..=3)),
+        ..Rules::default()
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Generic<T: Ord, const N: usize> {
+        pub list: Vec<T>,
+        pub other: ArrayVec<T, N>,
+        pub next: Option<Box<Generic<T, N>>>,
+      }
+    },
+    |item| {
+      rules(item, "list").len = expr(parse_quote!(1..=2));
+      rules(item, "other").len = expr(parse_quote!(0..=N));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Own {
+        pub path: String,
+        pub expr_field: u8,
+        pub inner: Vec<Own>,
+      }
+    },
+    |item| {
+      let Body::Struct(fields) = &mut item.body else {
+        unreachable!()
+      };
+      field(fields, "path").groups.proptest = Group {
+        generate: Some(Arg::Path(parse_quote!(hello))),
+        ..Group::default()
+      };
+      field(fields, "expr_field").groups.proptest = Group {
+        generate: expr(parse_quote!(0..=9u8)),
+        ..Group::default()
+      };
+      let inner = field(fields, "inner");
+      inner.recursive = true;
+      inner.groups.proptest.generate = expr(parse_quote!(|b: fuzzor::Budget| {
+        use fuzzor::proptest::{arbitrary::any_with, strategy::Strategy};
+        if b.get() < 2 {
+          fuzzor::proptest::strategy::Just(vec![]).boxed()
+        } else {
+          any_with::<Own>(fuzzor::Budget::new(b.get() / 2))
+            .prop_map(|v| vec![v])
+            .boxed()
+        }
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum WeightedTree {
+        Empty,
+        Forest(Vec<WeightedTree>),
+        Pair(Box<WeightedTree>, Box<WeightedTree>),
+      }
+    },
+    |item| {
+      let Body::Enum(variants) = &mut item.body else {
+        unreachable!()
+      };
+      variants[0].weight = expr(parse_quote!(0));
+      variants[1].weight = expr(parse_quote!(1));
+      variants[2].weight = expr(parse_quote!(9));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ThroughTree(pub Vec<ThroughTree>);
+    },
+    |item| {
+      let scope = Scope {
+        name: Some(&item.name),
+        generics: Some(&item.generics),
+        recursive: Recursive::Inferred,
+      };
+      let source = Layer::read(&parse_quote!(Vec<ThroughTree>), &scope);
+      let rules = Rules {
+        len: expr(parse_quote!(0..=4)),
+        ..Rules::default()
+      };
+      item.make = Make::Through(Box::new(Through {
+        source: Some((source, rules)),
+        by: By::Map(Arg::Path(parse_quote!(ThroughTree))),
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Blocks {
+        pub items: ArrayVec<[u8; 4], 8>,
+      }
+    },
+    |item| {
+      rules(item, "items").len = expr(parse_quote!(0..=8));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct LibraryBounded<T> {
+        pub value: T,
+      }
+    },
+    |item| {
+      item.groups.proptest.bounds = vec![
+        parse_quote!(T: ::fuzzor::proptest::arbitrary::Arbitrary + 'static),
+        parse_quote!(<T as ::fuzzor::proptest::arbitrary::Arbitrary>::Strategy: 'static),
+      ];
+      rules(item, "value").make = Make::Through(Box::new(Through {
+        source: None,
+        by: By::Map(Arg::Path(parse_quote!(core::convert::identity::<T>))),
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug)]
+      pub struct Queue<T> {
+        pub items: BinaryHeap<T>,
+      }
+    },
+    |item| {
+      rules(item, "items").len = expr(parse_quote!(0..=8));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct ThinBlocks {
+        pub items: ThinVec<[u8; 4]>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct CommonBounded<T> {
+        pub value: T,
+      }
+    },
+    |item| {
+      item.bounds = vec![parse_quote!(T: ::core::default::Default + ::core::fmt::Debug + 'static)];
+      rules(item, "value").make = Make::Default;
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct WholeGen {
+        pub tag: u8,
+      }
+    },
+    |item| {
+      item.groups.proptest.generate =
+        expr(parse_quote!(fuzzor::proptest::strategy::Just(WholeGen {
+          tag: 77
+        })));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum VariantGroupDemo {
+        Off,
+        Custom(u8),
+      }
+    },
+    |item| {
+      let Body::Enum(variants) = &mut item.body else {
+        unreachable!()
+      };
+      variants[0].groups.proptest.weight = expr(parse_quote!(0));
+      variants[1].groups.proptest.weight = expr(parse_quote!(1));
+      variants[1].groups.proptest.generate = expr(parse_quote!(fuzzor::proptest::strategy::Just(
+        VariantGroupDemo::Custom(99)
+      )));
+    },
+  );
+
+  // Mutual & indirect recursion.
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct A {
+        pub bs: Vec<B>,
+      }
+    },
+    |item| mark_recursive(item, "bs", Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct B {
+        pub a: Option<Box<A>>,
+        pub c: Vec<A>,
+      }
+    },
+    |item| {
+      mark_recursive(item, "a", Recursive::Yes);
+      mark_recursive(item, "c", Recursive::Yes);
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Call {
+        pub callee: Expr,
+        pub args: Vec<Expr>,
+      }
+    },
+    |item| {
+      mark_recursive(item, "callee", Recursive::Yes);
+      mark_recursive(item, "args", Recursive::Yes);
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum Expr {
+        Call(Box<Call>),
+        Neg(Box<Expr>),
+        Lit(u32),
+        Add { left: Box<Expr>, right: Box<Self> },
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Call"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub enum IfBlock {
+        If(Box<Conditional>),
+        Block(Box<Block>),
+      }
+    },
+    |item| {
+      mark_unnamed_recursive(item, Some("If"), 0, Recursive::Yes);
+      mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes);
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Conditional(pub IfBlock, pub IfBlock, pub IfBlock);
+    },
+    |item| {
+      mark_unnamed_recursive(item, None, 0, Recursive::Yes);
+      mark_unnamed_recursive(item, None, 1, Recursive::Yes);
+      mark_unnamed_recursive(item, None, 2, Recursive::Yes);
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Block(pub Vec<IfBlock>);
+    },
+    |item| mark_unnamed_recursive(item, None, 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Page<T> {
+        pub items: Vec<T>,
+        pub total: u32,
+      }
+    },
+    |item| mark_recursive(item, "items", Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Paged {
+        pub next: Page<Paged>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Aliased {
+        pub inner: Several<Option<Aliased>>,
+      }
+    },
+    |item| mark_recursive(item, "inner", Recursive::List),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Same {
+        pub other: other::Same,
+        pub all: Vec<other::Same>,
+      }
+    },
+    |item| mark_recursive(item, "other", Recursive::No),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug)]
+      pub enum Endless {
+        Step(Box<EndlessStep>),
+      }
+    },
+    |item| mark_unnamed_recursive(item, Some("Step"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug)]
+      pub struct EndlessStep(pub Box<Endless>);
+    },
+    |item| mark_unnamed_recursive(item, None, 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct NonRecLenInRec {
+        pub list: Vec<u8>,
+        pub set: BTreeSet<u8>,
+        pub map: BTreeMap<u8, u8>,
+        pub next: Option<Box<NonRecLenInRec>>,
+      }
+    },
+    |item| {
+      rules(item, "list").len = expr(parse_quote!(1..=2));
+      rules(item, "set").len = expr(parse_quote!(1..=2));
+      rules(item, "map").len = expr(parse_quote!(1..=2));
     },
   );
 }

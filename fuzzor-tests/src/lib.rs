@@ -52,6 +52,50 @@ pub mod arbitrary_words {
   include!(concat!(env!("OUT_DIR"), "/arbitrary_words.rs"));
 }
 
+pub mod proptest_words {
+  use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+
+  use super::{ArrayVec, Even, ThinVec};
+
+  pub mod other {
+    #[derive(Clone, Debug, PartialEq, fuzzor::ProptestArbitrary)]
+    pub struct Same {
+      pub n: u8,
+    }
+  }
+
+  pub type Several<T> = Vec<T>;
+
+  pub fn hello() -> fuzzor::proptest::strategy::Just<String> {
+    fuzzor::proptest::strategy::Just("hello".into())
+  }
+
+  pub fn limits() -> std::ops::RangeInclusive<i64> {
+    -20..=-10
+  }
+
+  pub fn seven() -> u8 {
+    7
+  }
+
+  pub fn ordered((a, b): (u32, u32)) -> (u32, u32) {
+    (a.min(b), a.max(b))
+  }
+
+  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+  pub struct NeverFrom(pub u8);
+
+  impl TryFrom<u8> for NeverFrom {
+    type Error = ();
+
+    fn try_from(_: u8) -> Result<Self, ()> {
+      Err(())
+    }
+  }
+
+  include!(concat!(env!("OUT_DIR"), "/proptest_words.rs"));
+}
+
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 use fuzzor::quickcheck::Gen;
