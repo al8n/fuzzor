@@ -70,6 +70,21 @@ pub mod arbitrary_words {
     }
   }
 
+  /// A 16-byte identifier that refuses slices shorter than 16 bytes, like `uuid::Uuid`.
+  #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+  pub struct Uuid(pub [u8; 16]);
+
+  impl<'a> fuzzor::arbitrary::Arbitrary<'a> for Uuid {
+    fn arbitrary(u: &mut fuzzor::arbitrary::Unstructured<'a>) -> fuzzor::arbitrary::Result<Self> {
+      let bytes: [u8; 16] = u.bytes(16)?.try_into().unwrap();
+      Ok(Self(bytes))
+    }
+
+    fn size_hint(_depth: usize) -> (usize, Option<usize>) {
+      (16, Some(16))
+    }
+  }
+
   include!(concat!(env!("OUT_DIR"), "/arbitrary_words.rs"));
 }
 

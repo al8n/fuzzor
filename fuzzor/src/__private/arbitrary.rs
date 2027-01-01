@@ -19,6 +19,14 @@ use super::{
 
 pub type Height = fn(u32) -> Option<u32>;
 
+/// Fixed varied octets used once a cut slice inside a recursive type runs dry.
+static SPARE: &[u8; 64] = b"Fuzzor makes a leaf of these when a slice is used up: 0123456789";
+
+/// Makes a leaf inside a recursive type, retrying once from `SPARE` if the cut slice refuses.
+pub fn leaf<'a, T: Arbitrary<'a>>(u: &mut Unstructured<'a>) -> Result<T> {
+  T::arbitrary(u).or_else(|_| T::arbitrary(&mut Unstructured::new(SPARE)))
+}
+
 /// The lower bound of an element's size hint, or `1` when recursion prevented computing it.
 pub fn least(
   hint: impl FnOnce(usize) -> core::result::Result<(usize, Option<usize>), MaxRecursionReached>,
@@ -210,6 +218,7 @@ pub fn list<'a, C: FromIterator<T>, T>(
 pub fn set<'a, C, T>(
   u: &mut Unstructured<'a>,
   shared: bool,
+  spare: bool,
   len: Option<(usize, usize)>,
   least: usize,
   mut make: impl FnMut(&mut Unstructured<'a>) -> Result<T>,
@@ -226,6 +235,15 @@ where
         break;
       }
       made.extend([make(u)?]);
+    }
+    if spare && made.held() < lo {
+      let mut spare_u = Unstructured::new(SPARE);
+      for _ in 0..100 {
+        if made.held() >= lo || spare_u.is_empty() {
+          break;
+        }
+        made.extend([make(&mut spare_u)?]);
+      }
     }
   }
   if lo == 0 || made.held() >= lo {
@@ -302,9 +320,13 @@ pub fn through<'a, U, T>(
 }
 
 /// Refuses with `Error::IncorrectFormat` if no value passes within `attempts`.
+///
+/// When `spare` is true (inside a recursive type), once the cut slice cannot produce a passing
+/// value, a final fallback reads from `SPARE`.
 pub fn try_through<'a, U, T, R: Tried<T>>(
   u: &mut Unstructured<'a>,
   attempts: u32,
+  spare: bool,
   mut make: impl FnMut(&mut Unstructured<'a>) -> Result<U>,
   mut turn: impl FnMut(U) -> R,
 ) -> Result<T> {
@@ -312,11 +334,31 @@ pub fn try_through<'a, U, T, R: Tried<T>>(
     if attempt > 0 && u.is_empty() {
       break;
     }
-    if let Some(value) = turn(make(u)?).tried() {
-      return Ok(value);
+    match make(u) {
+      Ok(raw) => {
+        if let Some(value) = turn(raw).tried() {
+          return Ok(value);
+        }
+      }
+      Err(_) if spare => break,
+      Err(err) => return Err(err),
     }
     if attempt + 1 < attempts && !u.is_empty() {
       let _ = u.bytes(1)?;
+    }
+  }
+  if spare && attempts > 0 {
+    let mut spare_u = Unstructured::new(SPARE);
+    for attempt in 0..attempts {
+      if attempt > 0 && spare_u.is_empty() {
+        break;
+      }
+      if let Some(value) = turn(make(&mut spare_u)?).tried() {
+        return Ok(value);
+      }
+      if attempt + 1 < attempts && !spare_u.is_empty() {
+        let _ = spare_u.bytes(1)?;
+      }
     }
   }
   Err(Error::IncorrectFormat)

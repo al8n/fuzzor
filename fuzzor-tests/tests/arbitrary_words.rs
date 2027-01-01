@@ -419,3 +419,62 @@ fn text_with_len_draws_ascii_unless_each_overrides() {
   );
   assert!(v.ranged.chars().all(|c| ('ä'..='ö').contains(&c)));
 }
+
+#[test]
+fn recursive_leaves_and_try_through_recover_while_non_recursive_errors_stay() {
+  on_a_small_stack(|| {
+    // Outside a recursion, short input still returns an error.
+    assert_eq!(
+      PlainUuid::arbitrary(&mut Unstructured::new(&[])),
+      Err(Error::NotEnoughData)
+    );
+    assert_eq!(
+      PlainUuid::arbitrary(&mut Unstructured::new(&[0u8; 15])),
+      Err(Error::NotEnoughData)
+    );
+    assert_eq!(
+      NamedFrom::arbitrary(&mut Unstructured::new(&[])),
+      Err(Error::IncorrectFormat)
+    );
+    assert_eq!(
+      NamedMap::arbitrary(&mut Unstructured::new(&[])),
+      Err(Error::IncorrectFormat)
+    );
+
+    // Inside a recursive type, Pair gives a value from every input.
+    let (lo, hi) = Pair::size_hint(0);
+    for len in 0..=64usize {
+      let data = bytes(len as u64 + 100, len);
+      let mut u = Unstructured::new(&data);
+      let before = u.len();
+      let _ = Pair::arbitrary(&mut u).unwrap_or_else(|e| panic!("Pair failed at len {len}: {e:?}"));
+      let consumed = before - u.len();
+      assert!(consumed >= lo, "Pair consumed {consumed} < lo {lo}");
+      if let Some(hi) = hi {
+        assert!(consumed <= hi, "Pair consumed {consumed} > hi {hi}");
+      }
+    }
+    for i in 0..500u64 {
+      let len = match i % 5 {
+        0 => 0,
+        1 => 16,
+        2 => 128,
+        3 => 1024,
+        _ => 4096,
+      };
+      let data = bytes(i + 20_000, len);
+      let _ = Pair::arbitrary(&mut Unstructured::new(&data))
+        .unwrap_or_else(|e| panic!("Pair failed on input {i} (len {len}): {e:?}"));
+      let folder = Folder::arbitrary(&mut Unstructured::new(&data))
+        .unwrap_or_else(|e| panic!("Folder failed on input {i} (len {len}): {e:?}"));
+      assert!(!folder.name.0.is_empty());
+      let mapped = MappedFolder::arbitrary(&mut Unstructured::new(&data))
+        .unwrap_or_else(|e| panic!("MappedFolder failed on input {i} (len {len}): {e:?}"));
+      assert!(!mapped.name.0.is_empty());
+    }
+    let ff = vec![0xFF; 200_000];
+    let _ = Pair::arbitrary(&mut Unstructured::new(&ff)).unwrap();
+    let _ = Folder::arbitrary(&mut Unstructured::new(&ff)).unwrap();
+    let _ = MappedFolder::arbitrary(&mut Unstructured::new(&ff)).unwrap();
+  });
+}

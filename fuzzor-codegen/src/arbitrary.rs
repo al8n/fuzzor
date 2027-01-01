@@ -44,6 +44,7 @@ struct Emitter<'a> {
   u: Ident,
   p: Ident,
   depth: Ident,
+  recursive: bool,
   bounds: RefCell<Vec<WherePredicate>>,
 }
 
@@ -71,13 +72,25 @@ impl<'a> Emitter<'a> {
       u: ident("u", &suffix),
       p: ident("p", &suffix),
       depth: ident("depth", &suffix),
+      recursive: false,
       suffix,
       bounds: RefCell::default(),
     }
   }
 
-  fn expand(self) -> syn::Result<TokenStream> {
+  fn expand(mut self) -> syn::Result<TokenStream> {
     check_no_shrink(self.item, LIBRARY, "arbitrary")?;
+    let Prepared {
+      group,
+      make,
+      variants,
+      ..
+    } = Prepared::new(self.item, LIBRARY)?;
+    self.recursive = group.generate.is_none()
+      && match &make {
+        Make::Typed => variants.iter().flatten().any(|place| place.takes),
+        other => make_takes(other),
+      };
     let Self {
       item,
       arb,
@@ -87,12 +100,6 @@ impl<'a> Emitter<'a> {
       depth,
       ..
     } = &self;
-    let Prepared {
-      group,
-      make,
-      variants,
-      ..
-    } = Prepared::new(item, LIBRARY)?;
 
     let arbitrary = match (&group.generate, &make) {
       (Some(function), _) => self.call(function, quote!(make), quote!(#u)),
@@ -126,7 +133,9 @@ impl<'a> Emitter<'a> {
       (Some(_), _) => open_hint(),
       (None, Make::Typed) => self.hint_by_fields()?,
       (None, Make::Default | Make::Always(_)) => zero_hint(),
-      (None, Make::Through(through)) if !make_takes(&make) => self.hint_through(through),
+      (None, Make::Through(through)) if !make_takes(&make) => {
+        self.hint_through(through, self.recursive)
+      }
       (None, Make::Through(_)) => open_hint(),
     };
 
@@ -320,6 +329,7 @@ impl<'a> Emitter<'a> {
 
   fn through(&self, ty: &Type, through: &Through, shared: bool) -> TokenStream {
     let (u, arb, lt, rt) = (&self.u, self.arb, &self.lt, &self.rt);
+    let spare = self.recursive && !shared;
     let (source, source_ty) = match &through.source {
       Some((source, rules)) => {
         let value = self.make(source, rules, shared);
@@ -328,6 +338,9 @@ impl<'a> Emitter<'a> {
           quote!(|#u: &mut #arb::Unstructured<#lt>| -> #arb::Result<#sty> { #value }),
           quote!(#sty),
         )
+      }
+      None if spare && matches!(through.by, By::From | By::Map(_)) => {
+        (quote!(#rt::leaf), quote!(_))
       }
       None => (quote!(<_ as #arb::Arbitrary<#lt>>::arbitrary), quote!(_)),
     };
@@ -342,7 +355,7 @@ impl<'a> Emitter<'a> {
       By::TryFrom { attempts: n } => {
         let n = attempts(n);
         quote! {
-          #rt::try_through(#u, #n, #source, <#ty as ::core::convert::TryFrom<#source_ty>>::try_from)
+          #rt::try_through(#u, #n, #spare, #source, <#ty as ::core::convert::TryFrom<#source_ty>>::try_from)
         }
       }
       By::TryMap {
@@ -350,17 +363,21 @@ impl<'a> Emitter<'a> {
         attempts: n,
       } => {
         let (n, function) = (attempts(n), function.function());
-        quote!(#rt::try_through(#u, #n, #source, #function))
+        quote!(#rt::try_through(#u, #n, #spare, #source, #function))
       }
     }
   }
 
   fn arbitrary(&self, layer: &Layer) -> TokenStream {
-    let (ty, u, arb, lt) = (&layer.ty, &self.u, self.arb, &self.lt);
+    let (ty, u, arb, lt, rt) = (&layer.ty, &self.u, self.arb, &self.lt, &self.rt);
     if layer.generic {
       self.bound(ty, quote!(#arb::Arbitrary<#lt>));
     }
-    quote!(<#ty as #arb::Arbitrary<#lt>>::arbitrary(#u))
+    if self.recursive {
+      quote!(#rt::leaf::<#ty>(#u))
+    } else {
+      quote!(<#ty as #arb::Arbitrary<#lt>>::arbitrary(#u))
+    }
   }
 
   fn layer(&self, layer: &Layer, rules: &Rules, shared: bool) -> TokenStream {
@@ -399,7 +416,7 @@ impl<'a> Emitter<'a> {
         let min = if shared || rules.len.is_none() {
           quote!(1usize)
         } else {
-          least(self.hint_make(inner, each))
+          least(self.hint_make(inner, each, false))
         };
         let inner = inside(self.make(inner, each, shared));
         quote!(#rt::list(#u, #shared, #len, #min, #inner))
@@ -409,10 +426,11 @@ impl<'a> Emitter<'a> {
         let min = if shared || rules.len.is_none() {
           quote!(1usize)
         } else {
-          least(self.hint_make(inner, each))
+          least(self.hint_make(inner, each, false))
         };
+        let spare = self.recursive;
         let inner = inside(self.make(inner, each, shared));
-        quote!(#rt::set(#u, #shared, #len, #min, #inner))
+        quote!(#rt::set(#u, #shared, #spare, #len, #min, #inner))
       }
       Kind::Map(collection, key, value) => {
         bound_map(&self.bounds, layer, *collection, key, value, &self.suffix);
@@ -424,13 +442,14 @@ impl<'a> Emitter<'a> {
           quote!(1usize)
         } else {
           let hints = [
-            self.hint_make(key, parts[0].1),
-            self.hint_make(value, parts[1].1),
+            self.hint_make(key, parts[0].1, false),
+            self.hint_make(value, parts[1].1, false),
           ];
           least(quote!(#arb::size_hint::and_all(&[#(#hints),*])))
         };
+        let spare = self.recursive;
         let pair = inside(self.tuple(&parts, shared));
-        quote!(#rt::set(#u, #shared, #len, #min, #pair))
+        quote!(#rt::set(#u, #shared, #spare, #len, #min, #pair))
       }
       Kind::Tuple(parts) => {
         let parts: Vec<_> = parts.iter().map(|part| (part, &none)).collect();
@@ -539,7 +558,7 @@ impl<'a> Emitter<'a> {
         if place.takes || place.generate.is_some() {
           open_hint()
         } else {
-          self.hint_make(place.layer, &place.rules)
+          self.hint_make(place.layer, &place.rules, self.recursive)
         }
       })
       .collect();
@@ -550,52 +569,58 @@ impl<'a> Emitter<'a> {
     }
   }
 
-  fn hint_make(&self, layer: &Layer, rules: &Rules) -> TokenStream {
+  fn hint_make(&self, layer: &Layer, rules: &Rules, fallback: bool) -> TokenStream {
     match &rules.make {
-      Make::Typed => self.hint_layer(layer, rules),
+      Make::Typed => self.hint_layer(layer, rules, fallback),
       Make::Default | Make::Always(_) => zero_hint(),
-      Make::Through(through) => self.hint_through(through),
+      Make::Through(through) => self.hint_through(through, fallback),
     }
   }
 
-  fn hint_through(&self, through: &Through) -> TokenStream {
+  fn hint_through(&self, through: &Through, fallback: bool) -> TokenStream {
     match (&through.by, &through.source) {
       (By::From | By::Map(_), Some((source, rules))) if !layer_is_recursive(source, rules) => {
-        self.hint_make(source, rules)
+        self.hint_make(source, rules, fallback)
       }
       _ => open_hint(),
     }
   }
 
-  fn hint_layer(&self, layer: &Layer, rules: &Rules) -> TokenStream {
+  fn hint_layer(&self, layer: &Layer, rules: &Rules, fallback: bool) -> TokenStream {
     let (arb, lt, depth) = (self.arb, &self.lt, &self.depth);
+    let leaf_hint = |ty: &Type| {
+      let raw = quote!(<#ty as #arb::Arbitrary<#lt>>::try_size_hint(#depth)?);
+      if fallback {
+        quote!((0usize, (#raw).1))
+      } else {
+        raw
+      }
+    };
     if layer_is_recursive(layer, rules) {
       return open_hint();
     }
     if rules.is_empty() && known(layer) {
-      let ty = &layer.ty;
-      return quote!(<#ty as #arb::Arbitrary<#lt>>::try_size_hint(#depth)?);
+      return leaf_hint(&layer.ty);
     }
     match &layer.kind {
       Kind::Optional(inner) => {
-        let inner = self.hint_make(inner, rules);
+        let inner = self.hint_make(inner, rules, fallback);
         let zero = zero_hint();
         quote!(#arb::size_hint::and(
           (1usize, ::core::option::Option::Some(1usize)),
           #arb::size_hint::or(#zero, #inner),
         ))
       }
-      Kind::Boxed(_, inner) => self.hint_make(inner, rules),
+      Kind::Boxed(_, inner) => self.hint_make(inner, rules, fallback),
       Kind::Tuple(parts) => {
         let none = Rules::default();
-        let hints = parts.iter().map(|part| self.hint_make(part, &none));
+        let hints = parts
+          .iter()
+          .map(|part| self.hint_make(part, &none, fallback));
         quote!(#arb::size_hint::and_all(&[#(#hints),*]))
       }
       Kind::Leaf(_) if rules.range.is_none() && is_phantom_data(&layer.ty) => zero_hint(),
-      Kind::Leaf(_) if rules.range.is_none() => {
-        let ty = &layer.ty;
-        quote!(<#ty as #arb::Arbitrary<#lt>>::try_size_hint(#depth)?)
-      }
+      Kind::Leaf(_) if rules.range.is_none() => leaf_hint(&layer.ty),
       _ => open_hint(),
     }
   }

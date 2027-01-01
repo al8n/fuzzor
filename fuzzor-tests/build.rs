@@ -1295,6 +1295,63 @@ fn write_arbitrary(out: &mut String) {
       ranged.each = Some(Box::new(range(parse_quote!('ä'..='ö'))));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Pair {
+        pub id: Uuid,
+        pub left: Option<Box<Pair>>,
+        pub right: Option<Box<Pair>>,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct PlainUuid {
+        pub id: Uuid,
+      }
+    },
+    |_| {},
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct Folder {
+        pub name: NonEmptyName,
+        pub children: Vec<Folder>,
+      }
+    },
+    |item| {
+      rules(item, "name").make = through(
+        Some((parse_quote!(String), Rules::default())),
+        By::TryFrom { attempts: None },
+      );
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct MappedFolder {
+        pub name: NonEmptyName,
+        pub children: Vec<MappedFolder>,
+      }
+    },
+    |item| {
+      rules(item, "name").make = through(
+        Some((parse_quote!(String), Rules::default())),
+        By::TryMap {
+          function: Arg::Path(parse_quote!(NonEmptyName::parse)),
+          attempts: None,
+        },
+      );
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {
