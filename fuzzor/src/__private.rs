@@ -1,0 +1,24 @@
+//! What the written code calls. Not part of the interface: any release may change it.
+
+pub mod cycle;
+pub mod range;
+
+#[cfg(feature = "quickcheck")]
+pub mod quickcheck;
+
+/// What a fallible way from one value to another returns.
+pub trait Tried<T> {
+  fn tried(self) -> Option<T>;
+}
+
+impl<T> Tried<T> for Option<T> {
+  fn tried(self) -> Option<T> {
+    self
+  }
+}
+
+impl<T, E> Tried<T> for Result<T, E> {
+  fn tried(self) -> Option<T> {
+    self.ok()
+  }
+}
