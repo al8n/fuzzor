@@ -202,10 +202,15 @@ impl Scope<'_> {
           ("Box", [inner]) if sized(inner) => return Kind::Boxed(Pointer::Box, read(inner)),
           ("Rc", [inner]) if sized(inner) => return Kind::Boxed(Pointer::Rc, read(inner)),
           ("Arc", [inner]) if sized(inner) => return Kind::Boxed(Pointer::Arc, read(inner)),
-          ("Vec", [inner, rest @ ..]) => {
-            let heapless = path.path.segments[0].ident == "heapless";
+          ("Vec", [inner, ..]) => {
+            let second_is_const = second_value_argument(segment).is_some_and(|arg| match arg {
+              GenericArgument::Const(expr) => is_const_expr(expr),
+              GenericArgument::Type(ty) => self.is_constant(ty),
+              _ => false,
+            });
+            let heapless = path.path.segments[0].ident == "heapless" || second_is_const;
             let list = Collection {
-              native: !heapless && rest.is_empty(),
+              native: !heapless && value_argument_count(segment) == 1,
               fixed: heapless,
             };
             return Kind::List(list, read(inner));
@@ -402,6 +407,25 @@ fn value_argument_count(segment: &PathSegment) -> usize {
       .filter(|arg| matches!(arg, GenericArgument::Type(_) | GenericArgument::Const(_)))
       .count(),
     _ => 0,
+  }
+}
+
+fn second_value_argument(segment: &PathSegment) -> Option<&GenericArgument> {
+  match &segment.arguments {
+    PathArguments::AngleBracketed(given) => given
+      .args
+      .iter()
+      .filter(|arg| matches!(arg, GenericArgument::Type(_) | GenericArgument::Const(_)))
+      .nth(1),
+    _ => None,
+  }
+}
+
+fn is_const_expr(expr: &syn::Expr) -> bool {
+  match expr {
+    syn::Expr::Lit(_) | syn::Expr::Block(_) => true,
+    syn::Expr::Group(inner) => is_const_expr(&inner.expr),
+    _ => false,
   }
 }
 

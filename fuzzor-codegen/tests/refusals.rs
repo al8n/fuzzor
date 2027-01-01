@@ -309,3 +309,32 @@ fn self_is_replaced_in_const_checks_outside_impl() {
   assert!(check_stmt.contains("Page < Node >"), "{check_stmt}");
   assert!(!check_stmt.contains("Self"), "{check_stmt}");
 }
+
+#[test]
+fn imported_heapless_vec_requires_len_while_allocator_vec_does_not() {
+  let generics: Generics = parse_quote!(<A, const N: usize>);
+  for ty in [
+    parse_quote!(Vec<u8, N>),
+    parse_quote!(Vec<u8, 4>),
+    parse_quote!(Vec<u8, { 2 + 2 }>),
+  ] {
+    let f = field(ty, &generics);
+    refused(
+      of(generics.clone(), Body::Struct(Fields::Unnamed(vec![f]))),
+      "say how many to make: `len = 0..=N`",
+    );
+  }
+
+  let mut with_len = field(parse_quote!(Vec<u8, N>), &generics);
+  with_len.rules = len(parse_quote!(0..=N));
+  assert!(
+    of(
+      generics.clone(),
+      Body::Struct(Fields::Unnamed(vec![with_len]))
+    )
+    .is_ok()
+  );
+
+  let alloc_vec = field(parse_quote!(Vec<u8, A>), &generics);
+  assert!(of(generics, Body::Struct(Fields::Unnamed(vec![alloc_vec]))).is_ok());
+}

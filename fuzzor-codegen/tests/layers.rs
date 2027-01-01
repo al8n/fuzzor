@@ -167,3 +167,32 @@ fn single_capital_letter_constant_is_dropped() {
   let [(_, leaf)] = &*leaves else { panic!() };
   assert_eq!(leaf.arguments, [parse_quote!(T), parse_quote!(KEY)]);
 }
+
+#[test]
+fn imported_heapless_vec_is_fixed_when_second_arg_is_constant() {
+  let name: Ident = parse_quote!(Packet);
+  let generics: Generics = parse_quote!(<A, const N: usize>);
+  let scope = Scope {
+    name: Some(&name),
+    generics: Some(&generics),
+    recursive: Recursive::Inferred,
+  };
+  let cases: Vec<(Type, &str)> = vec![
+    (parse_quote!(Vec<u8, N>), "fixed list(leaf)"),
+    (parse_quote!(Vec<u8, 8>), "fixed list(leaf)"),
+    (parse_quote!(Vec<u8, { 2 + 2 }>), "fixed list(leaf)"),
+    (parse_quote!(Vec<u8, CAP>), "fixed list(leaf)"),
+    (parse_quote!(foo::Vec<u8, 4>), "fixed list(leaf)"),
+    (parse_quote!(Vec<u8, A>), "foreign list(leaf)"),
+    (parse_quote!(Vec<u8, Global>), "foreign list(leaf)"),
+    (parse_quote!(Vec<u8>), "list(leaf)"),
+  ];
+  for (ty, expected) in cases {
+    assert_eq!(
+      short(&Layer::read(&ty, &scope)),
+      expected,
+      "{}",
+      quote::ToTokens::to_token_stream(&ty)
+    );
+  }
+}
