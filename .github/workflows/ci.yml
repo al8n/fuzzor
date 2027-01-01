@@ -41,8 +41,12 @@ jobs:
         # reproducible across local and CI; bump in lockstep with regenerated
         # UI expectations.
         run: rustup toolchain install 1.95.0 --profile minimal --component clippy && rustup default 1.95.0
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy (default)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Clippy (no default features)
+        run: cargo clippy --workspace --lib --no-default-features -- -D warnings
 
   test:
     name: test
@@ -52,10 +56,24 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install 1.95.0 --profile minimal && rustup default 1.95.0
       - name: Build
-        run: cargo build --all-targets
+        run: cargo build --workspace --all-targets
       - name: Test (std, default)
-        run: cargo test
+        run: cargo test --workspace
+      - name: Test (all features)
+        run: cargo test --workspace --all-features
       - name: Test (alloc path)
         # Exercises the `alloc` Box default (the `extern crate alloc` alias);
         # the generated `alloc::boxed::Box` is the same type as std's here.
-        run: cargo test --no-default-features --features alloc
+        run: cargo test --no-default-features --features alloc -p fuzzor-derive -p quickcheck-richderive
+      - name: Check individual features
+        run: |
+          cargo check -p fuzzor --no-default-features
+          cargo check -p fuzzor --no-default-features --features alloc
+          cargo check -p fuzzor --no-default-features --features std
+          cargo check -p fuzzor --no-default-features --features quickcheck
+          cargo test -p fuzzor-derive --no-default-features
+          cargo check -p quickcheck-richderive --no-default-features
+      - name: Docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --all-features

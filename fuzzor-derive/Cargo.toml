@@ -1,0 +1,33 @@
+[package]
+name = "fuzzor-derive"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/fuzzor-derive"
+description = "Procedural macros for fuzzor."
+keywords = ["quickcheck", "arbitrary", "testing", "fuzzing", "derive"]
+categories = ["development-tools::testing", "rust-patterns"]
+
+[lib]
+proc-macro = true
+
+[features]
+default = ["std"]
+std = []
+alloc = []
+
+[dependencies]
+fuzzor-codegen.workspace = true
+proc-macro2 = { workspace = true, features = ["proc-macro"] }
+quote = { workspace = true, features = ["proc-macro"] }
+syn = { workspace = true, features = ["proc-macro"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

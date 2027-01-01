@@ -1,42 +1,28 @@
-[package]
-name = "quickcheck-richderive"
-version = "0.4.0"
+[workspace]
+resolver = "2"
+members = [
+  "fuzzor-codegen",
+  "fuzzor-derive",
+  "fuzzor",
+  "quickcheck-richderive",
+]
+
+[workspace.package]
 edition = "2024"
 rust-version = "1.85"
-repository = "https://github.com/al8n/quickcheck-richderive"
-homepage = "https://github.com/al8n/quickcheck-richderive"
-documentation = "https://docs.rs/quickcheck-richderive"
-description = "A `#[derive(Arbitrary)]` proc-macro emitting native `quickcheck::Arbitrary` impls (arbitrary + shrink)."
 license = "MIT OR Apache-2.0"
-keywords = ["quickcheck", "quickcheck-derive", "arbitrary", "testing", "fuzzing"]
-categories = ["development-tools::testing", "rust-patterns"]
+repository = "https://github.com/al8n/fuzzor"
+homepage = "https://github.com/al8n/fuzzor"
 
-[lib]
-proc-macro = true
-
-[features]
-default = ["std"]
-# Generated `shrink` returns `::std::boxed::Box<dyn Iterator<…>>`.
-std = []
-# no-std: generated `shrink` returns `::alloc::boxed::Box<dyn Iterator<…>>`
-# instead. (A container `#[quickcheck(box = "…")]` overrides either default.)
-alloc = []
-
-[dependencies]
-syn = { version = "3", features = ["full", "extra-traits"] }
-quote = "1"
-proc-macro2 = "1"
-
-[dev-dependencies]
-quickcheck = "1"
+[workspace.dependencies]
+fuzzor-codegen = { version = "0.1.0", path = "fuzzor-codegen" }
+fuzzor-derive = { version = "0.1.0", path = "fuzzor-derive", default-features = false }
+fuzzor = { version = "0.1.0", path = "fuzzor", default-features = false }
+proc-macro2 = { version = "1", default-features = false }
+quickcheck = { version = "1.1", default-features = false }
+quote = { version = "1", default-features = false }
+syn = { version = "3", default-features = false, features = ["clone-impls", "derive", "parsing", "printing", "full", "extra-traits"] }
 trybuild = "1"
-
-[package.metadata.docs.rs]
-all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
-
-[lints]
-workspace = true
 
 [workspace.lints.rust]
 rust_2018_idioms = "warn"

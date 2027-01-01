@@ -1,0 +1,29 @@
+[package]
+name = "fuzzor"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/fuzzor"
+description = "Property-test derive macros and runtime support."
+keywords = ["quickcheck", "arbitrary", "testing", "fuzzing"]
+categories = ["development-tools::testing", "rust-patterns"]
+
+[features]
+default = ["std"]
+std = ["fuzzor-derive/std"]
+alloc = ["fuzzor-derive/alloc"]
+quickcheck = ["dep:quickcheck"]
+
+[dependencies]
+fuzzor-derive.workspace = true
+quickcheck = { workspace = true, optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
