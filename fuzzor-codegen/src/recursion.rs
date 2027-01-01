@@ -485,10 +485,14 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
       };
     };
     (beside, TokenStream::new())
-  } else if checks.is_empty() {
-    (TokenStream::new(), TokenStream::new())
   } else {
-    (TokenStream::new(), quote!(const { #checks }))
+    let inside = quote! {
+      const {
+        let () = <#name #ty_generics as #rt::cycle::Cycle<#rt::cycle::#marker>>::MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE;
+        #checks
+      }
+    };
+    (TokenStream::new(), inside)
   };
   Cycle {
     items: quote! {

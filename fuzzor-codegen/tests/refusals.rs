@@ -191,3 +191,24 @@ fn bounds_come_from_the_leaves() {
     "{code}"
   );
 }
+
+#[test]
+fn generic_type_evaluates_cycle_const_inside_arbitrary() {
+  let generics: Generics = parse_quote!(<T>);
+  let code = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![
+      field(parse_quote!(T), &generics),
+      field(parse_quote!(Vec<Other<T>>), &generics),
+    ])),
+  )
+  .unwrap();
+  let after_fn = code
+    .split("fn arbitrary")
+    .nth(1)
+    .expect("missing fn arbitrary");
+  assert!(
+    after_fn.contains("MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE"),
+    "{after_fn}"
+  );
+}

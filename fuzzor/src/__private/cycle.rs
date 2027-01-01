@@ -4,6 +4,23 @@
 use core::marker::PhantomData;
 
 /// Written for every type, once for each library.
+#[cfg_attr(feature = "quickcheck", doc = "```compile_fail,E0391")]
+#[cfg_attr(not(feature = "quickcheck"), doc = "```ignore")]
+/// use fuzzor::{
+///   QuickcheckArbitrary,
+///   quickcheck::{Arbitrary, Gen},
+/// };
+///
+/// #[derive(Clone, QuickcheckArbitrary)]
+/// #[quickcheck(bound = "T: Arbitrary")]
+/// struct A<T>(T, Vec<B<T>>);
+///
+/// #[derive(Clone, QuickcheckArbitrary)]
+/// #[quickcheck(bound = "T: Arbitrary")]
+/// struct B<T>(T, Box<A<T>>);
+///
+/// let _ = A::<u8>::arbitrary(&mut Gen::new(1));
+/// ```
 pub trait Cycle<L> {
   /// Whether a field of the type takes a share of the budget.
   const TAKES: bool;
