@@ -2,9 +2,15 @@
 
 //! Model and code emitters for `fuzzor`.
 //!
-//! This crate has no `proc_macro` dependency and parses no attributes; it operates solely on
-//! `syn` syntax trees and model structs so it can be invoked from procedural macros or build
-//! scripts alike.
+//! This crate has no `proc_macro` dependency and parses no attributes. A procedural macro or a
+//! build script describes a type with the [`model`], and an emitter such as [`quickcheck::expand`]
+//! writes the implementation. That code calls the runtime part in `fuzzor`.
+//!
+//! [`derive`](mod@derive) writes `quickcheck::Arbitrary` by itself, without the runtime part.
 
 pub mod derive;
+pub mod layers;
+pub mod model;
+pub mod quickcheck;
+mod recursion;
 pub mod test_attr;
