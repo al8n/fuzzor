@@ -1877,6 +1877,40 @@ fn write_proptest(out: &mut String) {
       rules(item, "text").len = expr(parse_quote!(128..=256));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct TypedSource {
+        pub text_len: usize,
+        pub byte_size: usize,
+        pub non_empty_len: usize,
+      }
+    },
+    |item| {
+      rules(item, "text_len").make = through(
+        Some((parse_quote!(String), Rules::default())),
+        By::Map(Arg::Expr(parse_quote!(|s| s.len()))),
+      );
+      rules(item, "byte_size").make = through(
+        Some((parse_quote!(u8), range(parse_quote!(0..=5)))),
+        By::Map(Arg::Expr(parse_quote!(|n| core::mem::size_of_val(&n)))),
+      );
+      rules(item, "non_empty_len").make = through(
+        Some((
+          parse_quote!(String),
+          Rules {
+            len: expr(parse_quote!(1..=5)),
+            ..Rules::default()
+          },
+        )),
+        By::TryMap {
+          function: Arg::Expr(parse_quote!(|s| Some(s.len()))),
+          attempts: None,
+        },
+      );
+    },
+  );
 }
 
 fn write_rand(out: &mut String) {

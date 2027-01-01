@@ -283,18 +283,18 @@ impl<'a> Emitter<'a> {
     let what = LitStr::new(what, Span::call_site());
     match &through.by {
       By::From => {
-        quote!(#rt::through(#source, <#ty as ::core::convert::From<#source_ty>>::from))
+        quote!(#rt::through::<#source_ty, #ty>(#source, <#ty as ::core::convert::From<#source_ty>>::from))
       }
       By::Map(function) => {
         let function = function.function();
-        quote!(#rt::through(#source, #function))
+        quote!(#rt::through::<#source_ty, #ty>(#source, #function))
       }
       By::TryFrom { .. } => {
-        quote!(#rt::try_through(#source, #what, <#ty as ::core::convert::TryFrom<#source_ty>>::try_from))
+        quote!(#rt::try_through::<#source_ty, #ty, _>(#source, #what, <#ty as ::core::convert::TryFrom<#source_ty>>::try_from))
       }
       By::TryMap { function, .. } => {
         let function = function.function();
-        quote!(#rt::try_through(#source, #what, #function))
+        quote!(#rt::try_through::<#source_ty, #ty, _>(#source, #what, #function))
       }
     }
   }

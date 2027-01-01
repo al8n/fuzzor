@@ -350,3 +350,16 @@ fn len_ceiling_stands_above_lower_bound() {
   assert!(list_lens.len() > 1, "collapsed list lengths: {list_lens:?}");
   assert!(text_lens.len() > 1, "collapsed text lengths: {text_lens:?}");
 }
+
+#[test]
+fn explicit_map_and_try_map_source_types_are_preserved() {
+  holds(|v: &TypedSource| {
+    assert_eq!(
+      v.byte_size, 1,
+      "expected u8 source, got size {}",
+      v.byte_size
+    );
+    assert!(v.non_empty_len >= 1, "{v:?}");
+    let _ = v.text_len;
+  });
+}
