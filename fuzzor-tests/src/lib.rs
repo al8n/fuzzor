@@ -96,6 +96,67 @@ pub mod proptest_words {
   include!(concat!(env!("OUT_DIR"), "/proptest_words.rs"));
 }
 
+pub mod rand_words {
+  use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+
+  use fuzzor::rand::{
+    Rng,
+    distr::{Distribution, StandardUniform},
+  };
+
+  use super::{ArrayVec, Even, ThinVec};
+
+  pub mod other {
+    #[derive(Clone, Debug, PartialEq, fuzzor::RandDistribution)]
+    pub struct Same {
+      pub n: u8,
+    }
+  }
+
+  pub type Several<T> = Vec<T>;
+  pub type AliasText = String;
+  pub type AliasIndex = usize;
+
+  /// Foreign type that implements only `StandardUniform`, not `Budget`.
+  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+  pub struct Foreign(pub u16);
+
+  impl Distribution<Foreign> for StandardUniform {
+    fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Foreign {
+      Foreign((rng.next_u32() as u16) | 1)
+    }
+  }
+
+  pub fn hello<R: Rng + ?Sized>(_: &mut R) -> String {
+    "hello".into()
+  }
+
+  pub fn limits() -> std::ops::RangeInclusive<i64> {
+    -20..=-10
+  }
+
+  pub fn seven() -> u8 {
+    7
+  }
+
+  pub fn ordered((a, b): (u32, u32)) -> (u32, u32) {
+    (a.min(b), a.max(b))
+  }
+
+  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+  pub struct NeverFrom(pub u8);
+
+  impl TryFrom<u8> for NeverFrom {
+    type Error = ();
+
+    fn try_from(_: u8) -> Result<Self, ()> {
+      Err(())
+    }
+  }
+
+  include!(concat!(env!("OUT_DIR"), "/rand_words.rs"));
+}
+
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 use fuzzor::quickcheck::Gen;
