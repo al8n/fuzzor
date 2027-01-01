@@ -303,16 +303,24 @@ impl Scope<'_> {
     let Some(segment) = single_segment(ty) else {
       return false;
     };
-    let own = self
+    let own_const = self
       .generics
       .is_some_and(|generics| generics.const_params().any(|c| c.ident == segment.ident));
+    if own_const {
+      return true;
+    }
+    let own_type = self
+      .generics
+      .is_some_and(|generics| generics.type_params().any(|t| t.ident == segment.ident));
+    if own_type {
+      return false;
+    }
     let name = segment.ident.to_string();
-    own
-      || name.len() > 1
-        && segment.arguments.is_empty()
-        && name
-          .chars()
-          .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    segment.arguments.is_empty()
+      && name.chars().any(|c| c.is_ascii_uppercase())
+      && name
+        .chars()
+        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
   }
 
   /// The name with other arguments.

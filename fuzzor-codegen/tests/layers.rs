@@ -142,3 +142,28 @@ fn two_arg_vecs_keep_array_elements() {
     );
   }
 }
+
+#[test]
+fn single_capital_letter_constant_is_dropped() {
+  let name: Ident = parse_quote!(Packet);
+  let scope = Scope {
+    name: Some(&name),
+    ..Scope::default()
+  };
+  let layer = Layer::read(&parse_quote!(Block<N>), &scope);
+  let leaves = layer.leaves();
+  let [(_, leaf)] = &*leaves else { panic!() };
+  assert!(leaf.arguments.is_empty(), "{:?}", leaf.arguments);
+
+  // A type parameter with an all-capitals name is still kept.
+  let generics: Generics = parse_quote!(<T, KEY>);
+  let generic_scope = Scope {
+    name: Some(&name),
+    generics: Some(&generics),
+    ..Scope::default()
+  };
+  let layer = Layer::read(&parse_quote!(Block<T, KEY, M>), &generic_scope);
+  let leaves = layer.leaves();
+  let [(_, leaf)] = &*leaves else { panic!() };
+  assert_eq!(leaf.arguments, [parse_quote!(T), parse_quote!(KEY)]);
+}

@@ -521,3 +521,18 @@ fn generic_arc_shrinks_without_sync() {
   let wrap = ArcWrap::<NotSync>::arbitrary(&mut g);
   let _ = wrap.shrink().take(10).count();
 }
+
+const N: usize = 4;
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct FixedBlock<const SIZE: usize>([u8; SIZE]);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct Packet(FixedBlock<N>);
+
+#[test]
+fn single_letter_const_generic_argument_compiles() {
+  let mut g = Gen::from_size_and_seed(10, 1);
+  let packet = Packet::arbitrary(&mut g);
+  assert_eq!(packet.0.0.len(), N);
+}
