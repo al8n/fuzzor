@@ -270,3 +270,35 @@ fn no_box_feature_requires_explicit_box_override() {
   let err = crate::expand(plain).unwrap_err().to_string();
   assert!(err.contains("no `Box` type available"), "{err}");
 }
+
+/// A type that holds itself gets no runtime part from this entry either.
+#[cfg(feature = "std")]
+#[test]
+fn a_type_that_holds_itself() {
+  let parsed: syn::File = syn::parse_quote! {
+    #[derive(Clone, Arbitrary)]
+    struct Tree<T> {
+      value: T,
+      left: Option<Box<Tree<T>>>,
+      children: Vec<Self>,
+    }
+
+    #[derive(Clone, Arbitrary)]
+    enum Expr {
+      Lit(u32),
+      Add(Box<Expr>, Box<Expr>),
+      #[quickcheck(skip)]
+      Call { callee: Box<Expr>, args: Vec<Expr> },
+    }
+  };
+  let mut derives = Vec::new();
+  let mut test_fns = Vec::new();
+  collect_from_items(&parsed.items, "", &mut derives, &mut test_fns);
+  assert_eq!(derives.len(), 2);
+  let rendered = render_entries(derives, test_fns);
+  assert!(!rendered.contains("fuzzor"));
+  check_golden(
+    &goldens_root().join("std").join("holds_itself.tokens"),
+    &rendered,
+  );
+}
