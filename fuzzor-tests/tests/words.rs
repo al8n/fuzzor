@@ -230,3 +230,12 @@ fn library_group_bounds_allow_inferred_through_source() {
   let mut g = Gen::from_size_and_seed(10, 1);
   let _ = LibraryBounded::<u8>::arbitrary(&mut g);
 }
+
+#[test]
+fn generic_binary_heap_infers_from_iterator_bound() {
+  holds(|v: &Queue<u8>| {
+    assert!(v.items.len() <= 8, "{v:?}");
+  });
+  let least = least(Queue::<u8>::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
+  assert!(least.items.is_empty());
+}

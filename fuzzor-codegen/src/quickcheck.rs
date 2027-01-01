@@ -390,7 +390,11 @@ impl<'a> Emitter<'a> {
         let inner = self.make(inner, rules, shared, what);
         quote!(<#ty as ::core::convert::From<#inner_ty>>::from(#inner))
       }
-      Kind::List(_, inner) => {
+      Kind::List(collection, inner) => {
+        if layer.generic && (!collection.native || is_binary_heap(&layer.ty)) {
+          let item = &inner.ty;
+          self.bound(&layer.ty, quote!(::core::iter::FromIterator<#item>));
+        }
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::list(#g, #budget, #len, #inner))
       }
@@ -679,6 +683,19 @@ fn length(rules: &Rules, runtime: &Path) -> TokenStream {
 
 fn a_char() -> Layer {
   Layer::read(&parse_quote!(::core::primitive::char), &Default::default())
+}
+
+fn is_binary_heap(ty: &Type) -> bool {
+  match ty {
+    Type::Paren(inner) => is_binary_heap(&inner.elem),
+    Type::Group(inner) => is_binary_heap(&inner.elem),
+    Type::Path(path) if path.qself.is_none() => path
+      .path
+      .segments
+      .last()
+      .is_some_and(|segment| segment.ident == "BinaryHeap"),
+    _ => false,
+  }
 }
 
 /// Whether quickcheck has an implementation for everything that is around the leaves.

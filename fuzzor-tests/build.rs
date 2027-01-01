@@ -419,6 +419,18 @@ fn main() {
     },
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug)]
+      pub struct Queue<T> {
+        pub items: BinaryHeap<T>,
+      }
+    },
+    |item| {
+      rules(item, "items").len = expr(parse_quote!(0..=8));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 }

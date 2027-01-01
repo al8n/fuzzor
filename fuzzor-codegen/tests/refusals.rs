@@ -338,3 +338,29 @@ fn imported_heapless_vec_requires_len_while_allocator_vec_does_not() {
   let alloc_vec = field(parse_quote!(Vec<u8, A>), &generics);
   assert!(of(generics, Body::Struct(Fields::Unnamed(vec![alloc_vec]))).is_ok());
 }
+
+#[test]
+fn generic_lists_bound_the_collection_when_needed() {
+  let generics: Generics = parse_quote!(<T>);
+
+  let mut heap = field(parse_quote!(BinaryHeap<T>), &generics);
+  heap.rules = len(parse_quote!(0..=8));
+  let code = of(generics.clone(), Body::Struct(Fields::Unnamed(vec![heap]))).unwrap();
+  assert!(
+    code.contains("BinaryHeap < T > : :: core :: iter :: FromIterator < T >"),
+    "{code}"
+  );
+  assert!(!code.contains("Ord"), "{code}");
+
+  let small = field(parse_quote!(SmallVec<[T; 4]>), &generics);
+  let code = of(generics.clone(), Body::Struct(Fields::Unnamed(vec![small]))).unwrap();
+  assert!(
+    code.contains("SmallVec < [T ; 4] > : :: core :: iter :: FromIterator < T >"),
+    "{code}"
+  );
+
+  let mut plain_vec = field(parse_quote!(Vec<T>), &generics);
+  plain_vec.rules = len(parse_quote!(0..=8));
+  let code = of(generics, Body::Struct(Fields::Unnamed(vec![plain_vec]))).unwrap();
+  assert!(!code.contains("FromIterator"), "{code}");
+}

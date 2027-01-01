@@ -555,3 +555,41 @@ fn self_inside_container_compiles_outside_impl() {
     }
   });
 }
+
+/// A foreign list whose `FromIterator` requires `T: Ord`.
+#[derive(Clone, Debug)]
+struct SortedList<T>(std::collections::BinaryHeap<T>);
+
+impl<T: Ord> FromIterator<T> for SortedList<T> {
+  fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+    Self(iter.into_iter().collect())
+  }
+}
+
+impl<T> IntoIterator for SortedList<T> {
+  type Item = T;
+  type IntoIter = std::collections::binary_heap::IntoIter<T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.into_iter()
+  }
+}
+
+impl<'a, T> IntoIterator for &'a SortedList<T> {
+  type Item = &'a T;
+  type IntoIter = std::collections::binary_heap::Iter<'a, T>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.0.iter()
+  }
+}
+
+#[derive(Clone, Debug, QuickcheckArbitrary)]
+struct Sorted<T>(#[quickcheck(recursive = list)] SortedList<T>);
+
+#[test]
+fn generic_foreign_list_infers_from_iterator_bound() {
+  let mut g = Gen::from_size_and_seed(20, 1);
+  let sorted = Sorted::<u8>::arbitrary(&mut g);
+  let _ = sorted.shrink().take(10).count();
+}
