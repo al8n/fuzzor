@@ -1,5 +1,6 @@
 //! Token-for-token expansion golden tests for every derive type and
-//! `#[quickcheck]` function in `tests/` and `README.md`.
+//! `#[quickcheck]` function in `quickcheck-richderive/tests/` and
+//! `quickcheck-richderive/README.md`.
 
 use std::{
   fs,
@@ -23,21 +24,26 @@ const TEST_FILES: &[(&str, &str)] = &[
   ("with_mod.rs", "tests_with_mod.tokens"),
 ];
 
-fn repo_root() -> PathBuf {
+fn workspace_root() -> PathBuf {
   PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    .parent()
+    .expect("fuzzor-derive sits inside workspace root")
+    .to_path_buf()
 }
 
 fn tests_dir() -> PathBuf {
-  repo_root().join("tests")
+  workspace_root().join("quickcheck-richderive").join("tests")
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 fn readme_path() -> PathBuf {
-  repo_root().join("README.md")
+  workspace_root()
+    .join("quickcheck-richderive")
+    .join("README.md")
 }
 
 fn goldens_root() -> PathBuf {
-  repo_root().join("goldens")
+  workspace_root().join("goldens")
 }
 
 fn has_arbitrary_derive(attrs: &[Attribute]) -> bool {
@@ -142,8 +148,8 @@ fn render_entries(
 ) -> String {
   let mut out = String::new();
   for (name, input) in derives {
-    let expanded =
-      crate::expand(input).unwrap_or_else(|e| panic!("derive expansion failed for `{name}`: {e}"));
+    let expanded = crate::expand(input)
+      .unwrap_or_else(|e| panic!("derive expansion failed for `{name}`: {e}"));
     let text = expanded.to_string();
     assert!(
       !text.contains("fuzzor") && !text.contains("quickcheck_richderive"),
@@ -172,14 +178,7 @@ fn render_entries(
   out
 }
 
-fn check_or_bless(golden_path: &Path, actual: &str) {
-  if std::env::var_os("FUZZOR_BLESS").is_some() {
-    if let Some(parent) = golden_path.parent() {
-      fs::create_dir_all(parent).expect("create golden directory");
-    }
-    fs::write(golden_path, actual).expect("write golden file");
-    return;
-  }
+fn check_golden(golden_path: &Path, actual: &str) {
   let expected = fs::read_to_string(golden_path)
     .unwrap_or_else(|e| panic!("missing golden {}: {e}", golden_path.display()));
   assert_eq!(
@@ -212,7 +211,7 @@ fn expansions_match_goldens_token_for_token() {
     total_test_derives += derives.len();
     total_test_fns += test_fns.len();
     let rendered = render_entries(derives, test_fns);
-    check_or_bless(&tier_dir.join(golden_file), &rendered);
+    check_golden(&tier_dir.join(golden_file), &rendered);
   }
   assert_eq!(
     total_test_derives, 46,
@@ -244,7 +243,7 @@ fn expansions_match_goldens_token_for_token() {
     "expected all 6 #[quickcheck] fns in README.md"
   );
   let rendered = render_entries(readme_derives, readme_fns);
-  check_or_bless(&tier_dir.join("readme.tokens"), &rendered);
+  check_golden(&tier_dir.join("readme.tokens"), &rendered);
 }
 
 #[cfg(all(not(feature = "std"), not(feature = "alloc")))]
@@ -257,7 +256,7 @@ fn no_box_feature_requires_explicit_box_override() {
   collect_from_items(&parsed.items, "", &mut derives, &mut test_fns);
   assert_eq!(derives.len(), 2);
   let rendered = render_entries(derives, test_fns);
-  check_or_bless(
+  check_golden(
     &goldens_root().join("std").join("tests_box_path.tokens"),
     &rendered,
   );
