@@ -363,3 +363,26 @@ fn explicit_map_and_try_map_source_types_are_preserved() {
     let _ = v.text_len;
   });
 }
+
+#[test]
+fn recursive_explicit_len_draws_count_before_dividing_budget() {
+  fn depth(tree: &OpenLenTree) -> usize {
+    1 + tree.0.iter().map(depth).max().unwrap_or(0)
+  }
+  let mut runner = TestRunner::deterministic();
+  let strat = any_with::<OpenLenTree>(Budget::default());
+  let mut deepest = 0usize;
+  let mut shrunk_deep = false;
+  for _ in 0..100 {
+    let mut tree = strat.new_tree(&mut runner).unwrap();
+    let d = depth(&tree.current());
+    deepest = deepest.max(d);
+    if d >= 4 && !shrunk_deep {
+      while tree.simplify() {}
+      assert!(tree.current().0.is_empty());
+      shrunk_deep = true;
+    }
+  }
+  assert!(deepest >= 4, "expected depth >= 4, got {deepest}");
+  assert!(shrunk_deep);
+}

@@ -1911,6 +1911,19 @@ fn write_proptest(out: &mut String) {
       );
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct OpenLenTree(pub Vec<OpenLenTree>);
+    },
+    |item| {
+      let Body::Struct(Fields::Unnamed(fields)) = &mut item.body else {
+        unreachable!()
+      };
+      fields[0].rules.len = expr(parse_quote!(0..));
+    },
+  );
 }
 
 fn write_rand(out: &mut String) {

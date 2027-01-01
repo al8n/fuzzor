@@ -370,8 +370,23 @@ fn size_for(
     (Some(b), Some((lo, hi))) => {
       let most = b.get() as usize;
       let cap = hi.min(lo.max(most));
-      let elem_b = b.divided(u32::try_from(cap.max(1)).unwrap_or(u32::MAX));
-      ((lo..=cap).into(), lo, elem_b)
+      let n = if cap == lo {
+        lo
+      } else if lo == 0 && cap > 0 {
+        let cap_u32 = u32::try_from(cap).unwrap_or(u32::MAX);
+        match below(runner, cap_u32.ilog2() + 2) {
+          0 => 0,
+          class => {
+            let start = 1u32 << (class - 1);
+            let end = start.saturating_add(start - 1).min(cap_u32);
+            (start + below(runner, (end - start) + 1)) as usize
+          }
+        }
+      } else {
+        (lo..=cap).new_tree(runner).unwrap().current()
+      };
+      let elem_b = b.divided(u32::try_from(n.max(1)).unwrap_or(u32::MAX));
+      ((lo..=n).into(), lo, elem_b)
     }
     (None, Some((lo, hi))) => {
       let cap = hi.min(lo.saturating_add(100));
