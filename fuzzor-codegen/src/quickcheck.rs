@@ -687,7 +687,9 @@ fn known(layer: &Layer) -> bool {
     Kind::List(collection, _) | Kind::Set(collection, _) | Kind::Map(collection, ..) => {
       collection.native
     }
-    Kind::Boxed(pointer, _) => matches!(pointer, Pointer::Box | Pointer::Arc),
+    Kind::Boxed(pointer, _) => {
+      matches!(pointer, Pointer::Box) || matches!(pointer, Pointer::Arc) && !layer.generic
+    }
     Kind::Text { native } => *native,
     Kind::Tuple(parts) => parts.len() <= 8,
     Kind::Optional(_) | Kind::Array(_) | Kind::Leaf(_) => true,

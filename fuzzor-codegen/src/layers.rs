@@ -129,7 +129,7 @@ impl Layer {
     let as_list = scope.recursive == Recursive::List;
     Self {
       ty: ty.clone(),
-      generic: !scope.parameters(ty, |_| true).is_empty(),
+      generic: scope.is_generic(ty),
       kind: scope.kind(ty, as_list),
     }
   }
@@ -310,6 +310,14 @@ impl Scope<'_> {
     single_segment(ty).is_some_and(|segment| Some(&segment.ident) == self.name)
   }
 
+  fn is_generic(&self, ty: &Type) -> bool {
+    !self.parameters(ty, |_| true).is_empty()
+      || self
+        .generics
+        .is_some_and(|generics| !generics.params.is_empty())
+        && names_str(ty.to_token_stream(), "Self")
+  }
+
   fn parameters(&self, ty: &Type, select: fn(&GenericParam) -> bool) -> Vec<Ident> {
     self
       .generics
@@ -331,6 +339,14 @@ fn names(tokens: TokenStream, ident: &Ident) -> bool {
   tokens.into_iter().any(|tree| match tree {
     TokenTree::Ident(found) => found == *ident,
     TokenTree::Group(group) => names(group.stream(), ident),
+    _ => false,
+  })
+}
+
+fn names_str(tokens: TokenStream, name: &str) -> bool {
+  tokens.into_iter().any(|tree| match tree {
+    TokenTree::Ident(found) => found == name,
+    TokenTree::Group(group) => names_str(group.stream(), name),
     _ => false,
   })
 }

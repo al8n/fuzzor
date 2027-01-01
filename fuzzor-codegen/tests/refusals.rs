@@ -246,3 +246,28 @@ fn generic_sets_and_maps_bound_the_collection_itself() {
   );
   assert!(!values.contains("Hash"), "{values}");
 }
+
+#[test]
+fn generic_arc_is_shrunk_structurally_like_rc() {
+  let generics: Generics = parse_quote!(<T>);
+  let node = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![
+      field(parse_quote!(T), &generics),
+      field(parse_quote!(Option<Arc<Self>>), &generics),
+    ])),
+  )
+  .unwrap();
+  assert!(node.contains("shrink_boxed"), "{node}");
+
+  let wrap = of(
+    generics.clone(),
+    Body::Struct(Fields::Unnamed(vec![field(
+      parse_quote!(Arc<T>),
+      &generics,
+    )])),
+  )
+  .unwrap();
+  assert!(wrap.contains("shrink_boxed"), "{wrap}");
+  assert!(!wrap.contains("Arc < T > :"), "{wrap}");
+}

@@ -499,3 +499,25 @@ fn generic_sets_and_maps_infer_collection_bounds() {
   let values = Values::<u8>::arbitrary(&mut g);
   let _ = values.shrink().take(10).count();
 }
+
+/// `!Sync`, so `quickcheck::Arbitrary` is not implemented for `Arc<NotSync>`.
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct NotSync(u8, #[quickcheck(default)] PhantomData<Rc<()>>);
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct ArcNode<T> {
+  value: T,
+  next: Option<Arc<Self>>,
+}
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+struct ArcWrap<T>(Arc<T>);
+
+#[test]
+fn generic_arc_shrinks_without_sync() {
+  let mut g = Gen::from_size_and_seed(20, 1);
+  let node = ArcNode::<NotSync>::arbitrary(&mut g);
+  let _ = node.shrink().take(10).count();
+  let wrap = ArcWrap::<NotSync>::arbitrary(&mut g);
+  let _ = wrap.shrink().take(10).count();
+}
