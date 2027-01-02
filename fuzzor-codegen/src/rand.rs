@@ -111,11 +111,12 @@ impl<'a> Emitter<'a> {
     let name = &item.name;
     let (impl_generics, ty_generics, _) = item.generics.split_for_impl();
     let itself = quote!(#name #ty_generics);
-    let impl_generics = replace_self(impl_generics.to_token_stream(), &itself);
-    let inside = replace_self(cycle.inside, &itself);
-    let body = replace_self(body, &itself);
+    let impl_generics = replace_self(impl_generics.to_token_stream(), name, &itself);
+    let inside = replace_self(cycle.inside, name, &itself);
+    let body = replace_self(body, name, &itself);
     let where_clause = replace_self(
       where_clause(item, LIBRARY, None, &self.bounds.borrow()),
+      name,
       &itself,
     );
 

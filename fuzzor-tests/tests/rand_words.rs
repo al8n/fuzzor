@@ -415,3 +415,12 @@ fn fixed_capacity_text_draws_ascii_only() {
   }
   assert!(saw_non_empty);
 }
+
+#[test]
+fn generic_self_constructors_compile_and_generate() {
+  let mut rng = SmallRng::seed_from_u64(0x5E1F);
+  let id: GenericId<u16> = rng.random();
+  let named: NamedGenericId<u16> = rng.random();
+  let typed: TypedGenericId<u16> = rng.random();
+  let _ = (id.0, named.value, typed.0);
+}

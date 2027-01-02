@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use proc_macro2::{Spacing, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
-use syn::{Error, Expr, ExprLit, ExprRange, Lit, Member, Type};
+use syn::{Error, Expr, ExprLit, ExprRange, Ident, Lit, Member, Type};
 
 use crate::{
   layers::{Kind, Layer, Role, is_phantom_data, is_primitive},
@@ -534,6 +534,7 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
           #checks
         };
       },
+      name,
       &itself,
     );
     (beside, TokenStream::new())
@@ -577,33 +578,75 @@ pub(crate) struct Cycle {
 }
 
 /// Replaces `Self` with the type's own name and parameters in code written outside an `impl` for
-/// the type itself. When followed by `::`, wraps `<itself>` so generic associated paths stay valid
-/// in both expression and type position.
-pub(crate) fn replace_self(tokens: TokenStream, itself: &TokenStream) -> TokenStream {
+/// the type itself.
+///
+/// - `Self::X` becomes `<itself>::X` so generic associated paths stay valid in expression and type
+///   position.
+/// - `Self(..)` and `Self { .. }` (outside return/item type positions such as `-> Self { .. }`)
+///   become the bare type name so generic tuple and struct constructors compile cleanly.
+pub(crate) fn replace_self(tokens: TokenStream, name: &Ident, itself: &TokenStream) -> TokenStream {
   let mut out = Vec::new();
   let mut iter = tokens.into_iter().peekable();
+  let mut prev_dash = false;
+  let mut prev_type_ctx = false;
   while let Some(tree) = iter.next() {
     match tree {
       TokenTree::Ident(ident) if ident == "Self" => {
         let mut look = iter.clone();
+        let next = look.next();
         let followed_by_path = matches!(
-          (look.next(), look.next()),
+          (&next, look.next()),
           (Some(TokenTree::Punct(a)), Some(TokenTree::Punct(b)))
             if a.as_char() == ':' && a.spacing() == Spacing::Joint && b.as_char() == ':'
         );
+        let followed_by_tuple = matches!(
+          &next,
+          Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis
+        );
+        let followed_by_struct = !prev_type_ctx
+          && matches!(
+            &next,
+            Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace
+          );
         if followed_by_path {
           out.extend(quote!(<#itself>));
+        } else if followed_by_tuple || followed_by_struct {
+          out.extend(name.to_token_stream());
         } else {
           out.extend(itself.clone());
         }
+        prev_dash = false;
+        prev_type_ctx = false;
       }
       TokenTree::Group(group) => {
-        let mut rebuilt =
-          proc_macro2::Group::new(group.delimiter(), replace_self(group.stream(), itself));
+        let mut rebuilt = proc_macro2::Group::new(
+          group.delimiter(),
+          replace_self(group.stream(), name, itself),
+        );
         rebuilt.set_span(group.span());
         out.push(TokenTree::Group(rebuilt));
+        prev_dash = false;
+        prev_type_ctx = false;
       }
-      other => out.push(other),
+      TokenTree::Punct(punct) => {
+        let is_arrow = prev_dash && punct.as_char() == '>';
+        prev_dash = punct.as_char() == '-' && punct.spacing() == Spacing::Joint;
+        prev_type_ctx = is_arrow;
+        out.push(TokenTree::Punct(punct));
+      }
+      TokenTree::Ident(ident) => {
+        prev_dash = false;
+        prev_type_ctx = matches!(
+          ident.to_string().as_str(),
+          "for" | "impl" | "trait" | "type" | "struct" | "enum" | "union"
+        );
+        out.push(TokenTree::Ident(ident));
+      }
+      other => {
+        prev_dash = false;
+        prev_type_ctx = false;
+        out.push(other);
+      }
     }
   }
   out.into_iter().collect()

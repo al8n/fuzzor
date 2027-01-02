@@ -3025,4 +3025,72 @@ fn write_rand(out: &mut String) {
       rules(item, "text").len = expr(parse_quote!(0..=8));
     },
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct GenericId<T>(pub T);
+    },
+    |item| {
+      let ty: syn::Type = parse_quote!(T);
+      let source = Layer::read(
+        &ty,
+        &Scope {
+          name: Some(&item.name),
+          generics: Some(&item.generics),
+          recursive: Recursive::Inferred,
+        },
+      );
+      item.make = Make::Through(Box::new(Through {
+        source: Some((source, Rules::default())),
+        by: By::Map(Arg::Expr(parse_quote!(|x| Self(x)))),
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct NamedGenericId<T> {
+        pub value: T,
+      }
+    },
+    |item| {
+      let ty: syn::Type = parse_quote!(T);
+      let source = Layer::read(
+        &ty,
+        &Scope {
+          name: Some(&item.name),
+          generics: Some(&item.generics),
+          recursive: Recursive::Inferred,
+        },
+      );
+      item.make = Make::Through(Box::new(Through {
+        source: Some((source, Rules::default())),
+        by: By::Map(Arg::Expr(parse_quote!(|x| Self { value: x }))),
+      }));
+    },
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct TypedGenericId<T>(pub T);
+    },
+    |item| {
+      let ty: syn::Type = parse_quote!(T);
+      let source = Layer::read(
+        &ty,
+        &Scope {
+          name: Some(&item.name),
+          generics: Some(&item.generics),
+          recursive: Recursive::Inferred,
+        },
+      );
+      item.make = Make::Through(Box::new(Through {
+        source: Some((source, Rules::default())),
+        by: By::Map(Arg::Expr(parse_quote!(|x: T| -> Self { Self(x) }))),
+      }));
+    },
+  );
 }
