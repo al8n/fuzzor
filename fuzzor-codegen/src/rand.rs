@@ -357,7 +357,7 @@ impl<'a> Emitter<'a> {
       }
       Kind::Array(inner) => {
         let inner = inside(self.make(inner, each, shared, what));
-        quote!(#rt::array(#b, #r, #inner))
+        quote!(#rt::array(#b, #shared, #r, #inner))
       }
       Kind::Text { fixed, .. } => {
         if each.is_empty() {

@@ -352,3 +352,20 @@ fn aliased_pointer_terminates_at_zero_budget() {
     }
   });
 }
+
+#[derive(Clone, Debug, PartialEq, RandDistribution)]
+struct Batch([Vec<u8>; 64]);
+
+#[test]
+fn non_recursive_array_elements_keep_budget_floor() {
+  let mut rng = SmallRng::seed_from_u64(0xA44A_7064);
+  let mut non_empty = 0usize;
+  for _ in 0..16 {
+    let batch: Batch = rng.random();
+    non_empty += batch.0.iter().filter(|v| !v.is_empty()).count();
+  }
+  assert!(
+    non_empty > 0,
+    "all 1024 inner vectors in [Vec<u8>; 64] were empty"
+  );
+}

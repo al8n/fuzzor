@@ -226,10 +226,16 @@ where
 
 pub fn array<R: Rng + ?Sized, T, const N: usize>(
   budget: Budget,
+  shared: bool,
   rng: &mut R,
   mut make: impl FnMut(&mut R, Budget) -> T,
 ) -> [T; N] {
   let share = budget.divided(u32::try_from(N).unwrap_or(u32::MAX));
+  let share = if shared {
+    share
+  } else {
+    Budget::new(share.get().max(FLOOR))
+  };
   core::array::from_fn(|_| make(rng, share))
 }
 
@@ -378,7 +384,7 @@ where
   Budget: Distribution<T>,
 {
   fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> [T; N] {
-    array(*self, rng, |r, b| {
+    array(*self, true, rng, |r, b| {
       <Budget as Distribution<T>>::sample(&b, r)
     })
   }
