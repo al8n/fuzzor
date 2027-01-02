@@ -35,6 +35,70 @@ pub trait Cycle<L> {
 
 pub struct Quickcheck;
 
+#[cfg_attr(feature = "arbitrary", doc = "```compile_fail,E0391")]
+#[cfg_attr(not(feature = "arbitrary"), doc = "```ignore")]
+/// use fuzzor::{
+///   ArbitraryArbitrary,
+///   arbitrary::{Arbitrary, Unstructured},
+/// };
+///
+/// #[derive(ArbitraryArbitrary)]
+/// struct A(Vec<B>);
+///
+/// #[derive(ArbitraryArbitrary)]
+/// struct B(Box<A>);
+///
+/// let _ = A::arbitrary(&mut Unstructured::new(&[]));
+/// ```
+pub struct Arbitrary;
+
+#[cfg_attr(
+  all(feature = "proptest", any(feature = "std", feature = "alloc")),
+  doc = "```compile_fail,E0391"
+)]
+#[cfg_attr(
+  not(all(feature = "proptest", any(feature = "std", feature = "alloc"))),
+  doc = "```ignore"
+)]
+/// use fuzzor::{
+///   ProptestArbitrary,
+///   proptest::arbitrary::Arbitrary,
+/// };
+///
+/// #[derive(Debug, ProptestArbitrary)]
+/// struct A(Vec<B>);
+///
+/// #[derive(Debug, ProptestArbitrary)]
+/// struct B(Box<A>);
+///
+/// let _ = A::arbitrary();
+/// ```
+pub struct Proptest;
+
+#[cfg_attr(
+  all(feature = "rand_0_10", any(feature = "std", feature = "alloc")),
+  doc = "```compile_fail,E0391"
+)]
+#[cfg_attr(
+  not(all(feature = "rand_0_10", any(feature = "std", feature = "alloc"))),
+  doc = "```ignore"
+)]
+/// use fuzzor::{
+///   RandDistribution,
+///   rand::{RngExt, SeedableRng, rngs::SmallRng},
+/// };
+///
+/// #[derive(RandDistribution)]
+/// struct A(Vec<B>);
+///
+/// #[derive(RandDistribution)]
+/// struct B(Box<A>);
+///
+/// let mut rng = SmallRng::seed_from_u64(0);
+/// let _: A = rng.random();
+/// ```
+pub struct Rand;
+
 /// Asks a type of which nobody knows whether it has a [`Cycle`]: where it has one, the inherent
 /// items win over those of [`Foreign`].
 pub struct Probe<L, T: ?Sized>(PhantomData<L>, PhantomData<T>);
@@ -50,14 +114,15 @@ impl<L, T: Cycle<L> + ?Sized> Probe<L, T> {
   }
 }
 
-/// The answers for a type without a [`Cycle`]: it may well take a share, and it ends.
+/// The answers for a type without a [`Cycle`]: it may well take a share, and it ends, but its
+/// height is withheld below 4 steps so any known way out through another type wins first.
 pub trait Foreign {
   const TAKES: bool = true;
   const USES_PARAM: bool = false;
   const MARK_THE_FIELDS_OF_THIS_CYCLE_RECURSIVE: () = ();
 
-  fn height(_fuel: u32) -> Option<u32> {
-    Some(0)
+  fn height(fuel: u32) -> Option<u32> {
+    (fuel >= 4).then_some(4)
   }
 }
 

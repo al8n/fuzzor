@@ -33,22 +33,49 @@ extern crate alloc as std;
 #[allow(unused_extern_crates)]
 extern crate std;
 
+#[cfg(feature = "arbitrary")]
+#[cfg_attr(docsrs, doc(cfg(feature = "arbitrary")))]
+pub use ::arbitrary;
+#[cfg(all(feature = "proptest", any(feature = "std", feature = "alloc")))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(all(feature = "proptest", any(feature = "std", feature = "alloc"))))
+)]
+pub use ::proptest;
 #[cfg(feature = "quickcheck")]
 #[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
 pub use ::quickcheck;
+#[cfg(feature = "rand_0_10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rand_0_10")))]
+pub use ::rand;
+#[cfg(feature = "arbitrary")]
+#[cfg_attr(docsrs, doc(cfg(feature = "arbitrary")))]
+pub use fuzzor_derive::ArbitraryArbitrary;
+#[cfg(all(feature = "proptest", any(feature = "std", feature = "alloc")))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(all(feature = "proptest", any(feature = "std", feature = "alloc"))))
+)]
+pub use fuzzor_derive::ProptestArbitrary;
 #[cfg(feature = "quickcheck")]
 #[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
 pub use fuzzor_derive::QuickcheckArbitrary;
+#[cfg(feature = "rand_0_10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rand_0_10")))]
+pub use fuzzor_derive::RandDistribution;
 #[doc(hidden)]
 pub use fuzzor_derive::StandaloneQuickcheckArbitrary as __StandaloneQuickcheckArbitrary;
 #[doc(hidden)]
 pub use fuzzor_derive::quickcheck as __quickcheck_macro;
 pub use fuzzor_derive::quickcheck;
 
-#[cfg(feature = "quickcheck")]
+#[cfg(any(feature = "quickcheck", feature = "proptest", feature = "rand_0_10"))]
 mod budget;
-#[cfg(feature = "quickcheck")]
-#[cfg_attr(docsrs, doc(cfg(feature = "quickcheck")))]
+#[cfg(any(feature = "quickcheck", feature = "proptest", feature = "rand_0_10"))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(any(feature = "quickcheck", feature = "proptest", feature = "rand_0_10")))
+)]
 pub use budget::Budget;
 
 #[doc(hidden)]

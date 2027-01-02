@@ -37,6 +37,8 @@ pub enum Kind {
   Text {
     /// It is `String`, which every library knows.
     native: bool,
+    /// It holds a fixed number of values at most. Nobody can read how many, so a `len` is needed.
+    fixed: bool,
   },
   /// Anything else: its own implementation makes it.
   Leaf(Leaf),
@@ -197,7 +199,26 @@ impl Scope<'_> {
         }
         let name = segment.ident.to_string();
         match (name.as_str(), &*arguments) {
-          ("String", []) => return Kind::Text { native: true },
+          ("String", []) => {
+            let fixed =
+              path.path.segments[0].ident == "heapless" || value_argument_count(segment) > 0;
+            return Kind::Text {
+              native: !fixed,
+              fixed,
+            };
+          }
+          ("String", [arg]) if self.is_constant(arg) => {
+            return Kind::Text {
+              native: false,
+              fixed: true,
+            };
+          }
+          ("ArrayString", _) => {
+            return Kind::Text {
+              native: false,
+              fixed: true,
+            };
+          }
           ("Option", [inner]) => return Kind::Optional(read(inner)),
           ("Box", [inner]) if sized(inner) => return Kind::Boxed(Pointer::Box, read(inner)),
           ("Rc", [inner]) if sized(inner) => return Kind::Boxed(Pointer::Rc, read(inner)),
@@ -239,12 +260,14 @@ impl Scope<'_> {
             return Kind::List(foreign, read(item));
           }
           ("ThinVec", [inner, ..]) => return Kind::List(foreign, read(inner)),
-          ("BTreeSet" | "HashSet", [inner, ..]) => return Kind::Set(native, read(inner)),
-          ("IndexSet", [inner, ..]) => return Kind::Set(foreign, read(inner)),
-          ("BTreeMap" | "HashMap", [key, value, ..]) => {
+          ("BTreeSet", [inner, ..]) => return Kind::Set(native, read(inner)),
+          ("HashSet" | "IndexSet", [inner, ..]) => return Kind::Set(foreign, read(inner)),
+          ("BTreeMap", [key, value, ..]) => {
             return Kind::Map(native, read(key), read(value));
           }
-          ("IndexMap", [key, value, ..]) => return Kind::Map(foreign, read(key), read(value)),
+          ("HashMap" | "IndexMap", [key, value, ..]) => {
+            return Kind::Map(foreign, read(key), read(value));
+          }
           _ => {}
         }
       }

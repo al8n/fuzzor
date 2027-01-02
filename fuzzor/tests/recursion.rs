@@ -626,3 +626,22 @@ fn typed_id_and_recursive_false_compile_and_shrink() {
   let tagged = TaggedUser::arbitrary(&mut g);
   let _ = tagged.shrink().take(10).count();
 }
+
+type Ptr<T> = Box<T>;
+
+#[derive(Clone, Debug, PartialEq, QuickcheckArbitrary)]
+enum AliasedPtrExpr {
+  Leaf,
+  Add(Ptr<Self>, Ptr<Self>),
+  Mul(Ptr<Self>, Ptr<Self>),
+}
+
+#[test]
+fn aliased_pointer_terminates_at_size_one() {
+  on_a_small_stack(|| {
+    let mut g = Gen::from_size_and_seed(1, 0x0A11_A5ED);
+    for _ in 0..100 {
+      assert_eq!(AliasedPtrExpr::arbitrary(&mut g), AliasedPtrExpr::Leaf);
+    }
+  });
+}

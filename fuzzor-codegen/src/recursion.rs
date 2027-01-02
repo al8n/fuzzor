@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
-use syn::{Error, Expr, ExprLit, ExprRange, Lit, Member, Type};
+use syn::{Error, Expr, ExprLit, ExprRange, Ident, Lit, Member, Type};
 
 use crate::{
   layers::{Kind, Layer, Role, is_phantom_data, is_primitive},
@@ -50,33 +50,69 @@ impl<'a> Place<'a> {
     };
     place.takes = match place.generate {
       Some(_) => field.recursive,
-      None => place.source().is_some_and(Layer::is_recursive),
+      None => place
+        .source_and_rules()
+        .is_some_and(|(layer, rules)| layer_is_recursive(layer, rules)),
     };
     place
   }
 
-  /// What is made by its type: the field, or the value that the field is made from.
-  fn source(&self) -> Option<&Layer> {
+  /// What is made by its type: the field, or the value that the field is made from, with its
+  /// rules.
+  fn source_and_rules(&self) -> Option<(&Layer, &Rules)> {
     if self.generate.is_some() {
       return None;
     }
-    source(&self.rules.make, self.layer)
+    source_and_rules(&self.rules.make, self.layer, &self.rules)
   }
 
   fn end(&self) -> End {
-    match self.source() {
+    match self.source_and_rules() {
       _ if !self.takes => End::Flat,
-      Some(layer) => End::of(layer),
+      Some((layer, rules)) => End::of(layer, rules),
       None => End::CanBeEmpty,
     }
   }
 }
 
-fn source<'a>(make: &'a Make, layer: &'a Layer) -> Option<&'a Layer> {
+fn source_and_rules<'a>(
+  make: &'a Make,
+  layer: &'a Layer,
+  rules: &'a Rules,
+) -> Option<(&'a Layer, &'a Rules)> {
   match make {
-    Make::Typed => Some(layer),
+    Make::Typed => Some((layer, rules)),
     Make::Default | Make::Always(_) => None,
-    Make::Through(through) => through.source.as_ref().map(|(layer, _)| layer),
+    Make::Through(through) => through.source.as_ref().map(|(layer, rules)| (layer, rules)),
+  }
+}
+
+/// Whether `layer` under `rules` holds a leaf that goes round. A leaf with a `range` is a number,
+/// whatever its name, so it never goes round.
+pub(crate) fn layer_is_recursive(layer: &Layer, rules: &Rules) -> bool {
+  match &rules.make {
+    Make::Default | Make::Always(_) => return false,
+    Make::Through(through) => {
+      return through
+        .source
+        .as_ref()
+        .is_some_and(|(source, rules)| layer_is_recursive(source, rules));
+    }
+    Make::Typed => {}
+  }
+  let none = Rules::default();
+  match &layer.kind {
+    Kind::Leaf(leaf) => leaf.role != Role::Plain && rules.range.is_none(),
+    Kind::Optional(inner) | Kind::Boxed(_, inner) => layer_is_recursive(inner, rules),
+    Kind::List(_, inner) | Kind::Set(_, inner) | Kind::Array(inner) => {
+      layer_is_recursive(inner, rules.each.as_deref().unwrap_or(&none))
+    }
+    Kind::Map(_, key, value) => {
+      layer_is_recursive(key, rules.key.as_deref().unwrap_or(&none))
+        || layer_is_recursive(value, rules.value.as_deref().unwrap_or(&none))
+    }
+    Kind::Tuple(parts) => parts.iter().any(|part| layer_is_recursive(part, &none)),
+    Kind::Text { .. } => false,
   }
 }
 
@@ -98,18 +134,23 @@ impl End {
     places.iter().map(Place::end).max().unwrap_or(Self::Flat)
   }
 
-  fn of(layer: &Layer) -> Self {
+  fn of(layer: &Layer, rules: &Rules) -> Self {
+    if !layer_is_recursive(layer, rules) {
+      return Self::Flat;
+    }
+    let none = Rules::default();
     match &layer.kind {
-      _ if !layer.is_recursive() => Self::Flat,
       Kind::Optional(_) | Kind::List(..) | Kind::Set(..) | Kind::Map(..) => Self::CanBeEmpty,
-      Kind::Leaf(leaf) if leaf.role == Role::Itself => Self::Never,
-      Kind::Leaf(_) => Self::Elsewhere,
-      _ => layer
-        .inner()
-        .into_iter()
-        .map(Self::of)
+      Kind::Boxed(_, inner) => Self::of(inner, rules),
+      Kind::Array(inner) => Self::of(inner, rules.each.as_deref().unwrap_or(&none)),
+      Kind::Tuple(parts) => parts
+        .iter()
+        .map(|part| Self::of(part, &none))
         .max()
         .unwrap_or(Self::Flat),
+      Kind::Leaf(leaf) if leaf.role == Role::Itself => Self::Never,
+      Kind::Leaf(_) => Self::Elsewhere,
+      Kind::Text { .. } => Self::Flat,
     }
   }
 }
@@ -226,7 +267,10 @@ fn fits_layer(layer: &Layer, rules: &Rules, inferred: bool) -> syn::Result<()> {
       only(false, false, true, false)?;
       inside(&rules.each, inner)
     }
-    Kind::Text { .. } => only(false, true, true, false),
+    Kind::Text { fixed, .. } => {
+      only(false, true, true, false)?;
+      check_len(layer, *fixed, rules)
+    }
     Kind::Leaf(_) => only(true, false, false, false),
   }
 }
@@ -237,7 +281,7 @@ fn check_len(layer: &Layer, fixed: bool, rules: &Rules) -> syn::Result<()> {
       &layer.ty,
       "this holds a fixed number of values at most, which a macro cannot read; say how many to make: `len = 0..=N`",
     )),
-    Some(len) if layer.is_recursive() && starts_above_zero(len) => refuse(
+    Some(len) if layer_is_recursive(layer, rules) && starts_above_zero(len) => refuse(
       len,
       "a list that leads back to its own type has to be able to be empty; let `len` begin at 0",
     ),
@@ -276,11 +320,7 @@ pub(crate) fn make_takes(make: &Make) -> bool {
 }
 
 fn source_takes(layer: &Layer, rules: &Rules) -> bool {
-  match &rules.make {
-    Make::Typed => layer.is_recursive(),
-    Make::Default | Make::Always(_) => false,
-    Make::Through(_) => make_takes(&rules.make),
-  }
+  layer_is_recursive(layer, rules)
 }
 
 /// The cycle leaf types that a value must hold even when no budget is left.
@@ -303,7 +343,7 @@ fn dedup_types(types: &mut Vec<&Type>) {
 
 fn must_hold_make<'a>(layer: &'a Layer, rules: &'a Rules, out: &mut Vec<&'a Type>) {
   match &rules.make {
-    Make::Typed => must_hold_layer(layer, out),
+    Make::Typed => must_hold_layer(layer, Some(rules), out),
     Make::Default | Make::Always(_) => {}
     Make::Through(through) => {
       if let Some((source, rules)) = &through.source {
@@ -313,18 +353,19 @@ fn must_hold_make<'a>(layer: &'a Layer, rules: &'a Rules, out: &mut Vec<&'a Type
   }
 }
 
-fn must_hold_layer<'a>(layer: &'a Layer, out: &mut Vec<&'a Type>) {
-  if !layer.is_recursive() {
-    return;
-  }
+fn must_hold_layer<'a>(layer: &'a Layer, rules: Option<&'a Rules>, out: &mut Vec<&'a Type>) {
+  let range = rules.is_some_and(|rules| rules.range.is_some());
   match &layer.kind {
-    Kind::Optional(_) | Kind::List(..) | Kind::Set(..) | Kind::Map(..) => {}
-    Kind::Leaf(_) => out.push(&layer.ty),
-    _ => {
-      for inner in layer.inner() {
-        must_hold_layer(inner, out);
+    Kind::Optional(_) | Kind::List(..) | Kind::Set(..) | Kind::Map(..) | Kind::Text { .. } => {}
+    Kind::Boxed(_, inner) => must_hold_layer(inner, rules, out),
+    Kind::Array(inner) => must_hold_layer(inner, rules.and_then(|r| r.each.as_deref()), out),
+    Kind::Tuple(parts) => {
+      for part in parts {
+        must_hold_layer(part, None, out);
       }
     }
+    Kind::Leaf(leaf) if leaf.role != Role::Plain && !range => out.push(&layer.ty),
+    Kind::Leaf(_) => {}
   }
 }
 
@@ -451,19 +492,19 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
   let mut asked: Vec<&Type> = Vec::new();
   let mut named: Vec<TokenStream> = Vec::new();
   if let (None, Make::Through(through)) = (&group.generate, &make) {
-    if let Some((source, _)) = &through.source {
-      ask(source, &mut asked);
+    if let Some((source, rules)) = &through.source {
+      ask(source, rules, &mut asked);
       if make_takes(&make) {
-        named.extend(shares_reach(source, false, rt, &marker));
+        named.extend(shares_reach(source, rules, false, rt, &marker));
       }
     }
   }
   if !whole {
     for place in variants.iter().flatten() {
-      if let Some(source) = place.source() {
-        ask(source, &mut asked);
+      if let Some((source, rules)) = place.source_and_rules() {
+        ask(source, rules, &mut asked);
         if place.takes {
-          named.extend(shares_reach(source, place.marked, rt, &marker));
+          named.extend(shares_reach(source, rules, place.marked, rt, &marker));
         }
       }
     }
@@ -493,6 +534,7 @@ pub(crate) fn cycle(item: &Item, library: Library, variants: &[Vec<Place<'_>>]) 
           #checks
         };
       },
+      name,
       &itself,
     );
     (beside, TokenStream::new())
@@ -535,31 +577,120 @@ pub(crate) struct Cycle {
   pub(crate) inside: TokenStream,
 }
 
-/// Replaces `Self` with the type's own name and parameters in code written outside an `impl`.
-fn replace_self(tokens: TokenStream, itself: &TokenStream) -> TokenStream {
-  tokens
-    .into_iter()
-    .flat_map(|tree| match tree {
-      TokenTree::Ident(ident) if ident == "Self" => itself.clone().into_iter().collect(),
-      TokenTree::Group(group) => {
-        let mut rebuilt =
-          proc_macro2::Group::new(group.delimiter(), replace_self(group.stream(), itself));
-        rebuilt.set_span(group.span());
-        vec![TokenTree::Group(rebuilt)]
+/// Replaces `Self` with the type's own name and parameters in code written outside an `impl` for
+/// the type itself.
+///
+/// - `Self::X` becomes `<itself>::X` so generic associated paths stay valid in expression and type
+///   position.
+/// - `Self(..)` and `Self { .. }` (outside return/item type positions such as `-> Self { .. }`)
+///   become the bare type name so generic tuple and struct constructors compile cleanly.
+pub(crate) fn replace_self(tokens: TokenStream, name: &Ident, itself: &TokenStream) -> TokenStream {
+  let mut out = Vec::new();
+  let mut iter = tokens.into_iter().peekable();
+  let mut prev_dash = false;
+  let mut prev_type_ctx = false;
+  while let Some(tree) = iter.next() {
+    match tree {
+      TokenTree::Ident(ident) if ident == "Self" => {
+        let mut look = iter.clone();
+        let next = look.next();
+        let followed_by_path = matches!(
+          (&next, look.next()),
+          (Some(TokenTree::Punct(a)), Some(TokenTree::Punct(b)))
+            if a.as_char() == ':' && a.spacing() == Spacing::Joint && b.as_char() == ':'
+        );
+        let followed_by_tuple = matches!(
+          &next,
+          Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis
+        );
+        let followed_by_struct = !prev_type_ctx
+          && matches!(
+            &next,
+            Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace
+          );
+        if followed_by_path {
+          out.extend(quote!(<#itself>));
+        } else if followed_by_tuple || followed_by_struct {
+          out.extend(name.to_token_stream());
+        } else {
+          out.extend(itself.clone());
+        }
+        prev_dash = false;
+        prev_type_ctx = false;
       }
-      other => vec![other],
-    })
-    .collect()
+      TokenTree::Group(group) => {
+        let mut rebuilt = proc_macro2::Group::new(
+          group.delimiter(),
+          replace_self(group.stream(), name, itself),
+        );
+        rebuilt.set_span(group.span());
+        out.push(TokenTree::Group(rebuilt));
+        prev_dash = false;
+        prev_type_ctx = false;
+      }
+      TokenTree::Punct(punct) => {
+        let is_arrow = prev_dash && punct.as_char() == '>';
+        prev_dash = punct.as_char() == '-' && punct.spacing() == Spacing::Joint;
+        prev_type_ctx = is_arrow;
+        out.push(TokenTree::Punct(punct));
+      }
+      TokenTree::Ident(ident) => {
+        prev_dash = false;
+        prev_type_ctx = matches!(
+          ident.to_string().as_str(),
+          "for" | "impl" | "trait" | "type" | "struct" | "enum" | "union"
+        );
+        out.push(TokenTree::Ident(ident));
+      }
+      other => {
+        prev_dash = false;
+        prev_type_ctx = false;
+        out.push(other);
+      }
+    }
+  }
+  out.into_iter().collect()
 }
 
 /// The types that no share is handed to.
-fn ask<'a>(layer: &'a Layer, out: &mut Vec<&'a Type>) {
-  for (layer, leaf) in layer.leaves() {
-    if leaf.role == Role::Plain {
-      out.push(&layer.ty);
-      out.extend(&leaf.arguments);
+fn ask<'a>(layer: &'a Layer, rules: &'a Rules, out: &mut Vec<&'a Type>) {
+  fn visit<'a>(layer: &'a Layer, rules: Option<&'a Rules>, out: &mut Vec<&'a Type>) {
+    if let Some(rules) = rules {
+      match &rules.make {
+        Make::Default | Make::Always(_) => return,
+        Make::Through(through) => {
+          if let Some((source, rules)) = &through.source {
+            visit(source, Some(rules), out);
+          }
+          return;
+        }
+        Make::Typed => {}
+      }
+    }
+    match &layer.kind {
+      Kind::Leaf(leaf) => {
+        if leaf.role == Role::Plain && rules.is_none_or(|r| r.range.is_none()) {
+          out.push(&layer.ty);
+          out.extend(&leaf.arguments);
+        }
+      }
+      Kind::Optional(inner) | Kind::Boxed(_, inner) => visit(inner, rules, out),
+      Kind::List(_, inner) | Kind::Set(_, inner) | Kind::Array(inner) => {
+        visit(inner, rules.and_then(|r| r.each.as_deref()), out);
+      }
+      Kind::Map(_, key, value) => {
+        visit(key, rules.and_then(|r| r.key.as_deref()), out);
+        visit(value, rules.and_then(|r| r.value.as_deref()), out);
+      }
+      Kind::Tuple(parts) => {
+        for part in parts {
+          visit(part, None, out);
+        }
+      }
+      Kind::Text { .. } => {}
     }
   }
+  visit(layer, Some(rules), out);
   out.retain(|ty| !is_primitive(ty) && !is_phantom_data(ty));
 }
 
@@ -581,24 +712,73 @@ fn source_uses_param(layer: &Layer, rules: &Rules) -> bool {
 /// Whether one of the leaves that are handed a share passes it on. `None`: one is the type itself.
 fn shares_reach(
   layer: &Layer,
+  rules: &Rules,
   marked: bool,
   rt: &syn::Path,
   marker: &TokenStream,
 ) -> Option<TokenStream> {
-  let leaves = layer.leaves();
-  if leaves.iter().any(|(_, leaf)| leaf.role == Role::Itself) {
+  fn collect<'a>(
+    layer: &'a Layer,
+    rules: Option<&'a Rules>,
+    itself: &mut bool,
+    cycles: &mut Vec<&'a Type>,
+  ) {
+    if let Some(rules) = rules {
+      match &rules.make {
+        Make::Default | Make::Always(_) => return,
+        Make::Through(through) => {
+          if let Some((source, rules)) = &through.source {
+            collect(source, Some(rules), itself, cycles);
+          }
+          return;
+        }
+        Make::Typed => {}
+      }
+    }
+    match &layer.kind {
+      Kind::Leaf(leaf) => {
+        if rules.is_some_and(|r| r.range.is_some()) {
+          return;
+        }
+        match leaf.role {
+          Role::Itself => *itself = true,
+          Role::Cycle => cycles.push(&layer.ty),
+          Role::Plain => {}
+        }
+      }
+      Kind::Optional(inner) | Kind::Boxed(_, inner) => collect(inner, rules, itself, cycles),
+      Kind::List(_, inner) | Kind::Set(_, inner) | Kind::Array(inner) => {
+        collect(inner, rules.and_then(|r| r.each.as_deref()), itself, cycles);
+      }
+      Kind::Map(_, key, value) => {
+        collect(key, rules.and_then(|r| r.key.as_deref()), itself, cycles);
+        collect(
+          value,
+          rules.and_then(|r| r.value.as_deref()),
+          itself,
+          cycles,
+        );
+      }
+      Kind::Tuple(parts) => {
+        for part in parts {
+          collect(part, None, itself, cycles);
+        }
+      }
+      Kind::Text { .. } => {}
+    }
+  }
+  let mut itself = false;
+  let mut cycles = Vec::new();
+  collect(layer, Some(rules), &mut itself, &mut cycles);
+  if itself || cycles.is_empty() {
     return None;
   }
-  let takers = leaves
-    .iter()
-    .filter(|(_, leaf)| leaf.role == Role::Cycle)
-    .map(|(layer, _)| {
-      let ty = &layer.ty;
-      if marked {
-        quote!(#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
-      } else {
-        quote!((!#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::USES_PARAM || #rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES))
-      }
-    });
+  let takers = cycles.into_iter().map(|ty| {
+    if marked {
+      quote!(#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
+    } else {
+      quote!(!#rt::cycle::Probe::<#rt::cycle::#marker, #ty>::USES_PARAM || #rt::cycle::Probe::<#rt::cycle::#marker, #ty>::TAKES)
+    }
+  });
   Some(quote!(#(#takers)||*))
 }

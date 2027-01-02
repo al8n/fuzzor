@@ -386,7 +386,7 @@ pub enum By {
   From,
   /// By `TryFrom`.
   TryFrom {
-    /// How often to try, of type `u32`. `None` is 100.
+    /// How often to try, of type `u32`. `None` is 100. `proptest` counts refusals itself.
     attempts: Option<Arg>,
   },
   /// By a function.
@@ -395,7 +395,7 @@ pub enum By {
   TryMap {
     /// The function.
     function: Arg,
-    /// How often to try, of type `u32`. `None` is 100.
+    /// How often to try, of type `u32`. `None` is 100. `proptest` counts refusals itself.
     attempts: Option<Arg>,
   },
 }

@@ -248,3 +248,72 @@ fn array_elements_inside_thin_vec() {
   let least = least(ThinBlocks::arbitrary(&mut Gen::from_size_and_seed(20, 1)));
   assert!(least.items.0.is_empty());
 }
+
+#[test]
+fn ranged_alias_key_holds_under_recursive_map() {
+  fn check(tree: &RangedKeyTree) {
+    for (k, v) in &tree.children {
+      assert!((1..=9).contains(k), "key {k} out of range 1..=9");
+      check(v);
+    }
+  }
+  on_a_small_stack(|| holds(|v: &RangedKeyTree| check(v)));
+}
+
+#[test]
+fn custom_hasher_and_generic_foreign_set_work() {
+  holds(|v: &CustomHashCollections| {
+    let _ = (v.map.len(), v.set.len());
+  });
+  holds(|v: &Seen<u8, GoodMarker>| {
+    let _ = v.0.0.len();
+  });
+}
+
+#[test]
+fn len_ceiling_stands_above_lower_bound() {
+  let mut g = Gen::from_size_and_seed(100, 0xF010);
+  let mut list_lens = std::collections::BTreeSet::new();
+  let mut text_lens = std::collections::BTreeSet::new();
+  for _ in 0..40 {
+    let v = LongRanges::arbitrary(&mut g);
+    assert!((128..=256).contains(&v.list.len()), "{}", v.list.len());
+    let chars = v.text.chars().count();
+    assert!((128..=256).contains(&chars), "{chars}");
+    list_lens.insert(v.list.len());
+    text_lens.insert(chars);
+  }
+  assert!(list_lens.len() > 1, "collapsed list lengths: {list_lens:?}");
+  assert!(text_lens.len() > 1, "collapsed text lengths: {text_lens:?}");
+}
+
+#[test]
+fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
+  on_a_small_stack(|| {
+    let mut g = Gen::new(0);
+    for _ in 0..32 {
+      let a = StmtA::arbitrary(&mut g);
+      assert!(matches!(a, StmtA::Expr(_)), "{a:?}");
+      let b = StmtB::arbitrary(&mut g);
+      assert!(matches!(b, StmtB::Expr(_)), "{b:?}");
+    }
+  });
+}
+
+#[test]
+fn fixed_capacity_text_draws_ascii_only() {
+  let mut g = Gen::from_size_and_seed(64, 0xF1ED);
+  let mut saw_non_empty = false;
+  for _ in 0..1000 {
+    let v = FixedLabel::arbitrary(&mut g);
+    assert!(v.text.0.is_ascii() && v.text.0.len() <= 8, "{v:?}");
+    saw_non_empty |= !v.text.0.is_empty();
+    for smaller in v.shrink().take(16) {
+      assert!(
+        smaller.text.0.is_ascii() && smaller.text.0.len() <= 8,
+        "{smaller:?}"
+      );
+    }
+  }
+  assert!(saw_non_empty);
+}

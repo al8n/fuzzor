@@ -23,6 +23,7 @@ fn short(layer: &Layer) -> String {
       format!("({})", parts.join(", "))
     }
     Kind::Array(inner) => format!("[{}]", short(inner)),
+    Kind::Text { fixed: true, .. } => "fixed text".into(),
     Kind::Text { .. } => "text".into(),
     Kind::Leaf(leaf) => match leaf.role {
       Role::Plain => "leaf".into(),
@@ -55,9 +56,15 @@ fn layers_are_read_down_to_the_leaves() {
       "list((leaf, text))",
     ),
     (
-      parse_quote!(HashMap<String, [Arc<u8>; N]>),
+      parse_quote!(BTreeMap<String, [Arc<u8>; N]>),
       "map(text, [box(leaf)])",
     ),
+    (
+      parse_quote!(HashMap<String, [Arc<u8>; N]>),
+      "foreign map(text, [box(leaf)])",
+    ),
+    (parse_quote!(BTreeSet<u8>), "set(leaf)"),
+    (parse_quote!(HashSet<u8>), "foreign set(leaf)"),
     (parse_quote!(heapless::Vec<u8, 8>), "fixed list(leaf)"),
     (parse_quote!(ArrayVec<[u8; 8]>), "fixed list(leaf)"),
     (parse_quote!(SmallVec<[String; 4]>), "foreign list(text)"),
@@ -232,4 +239,26 @@ fn recursive_false_drops_self_naming_arguments_only() {
     panic!()
   };
   assert_eq!(leaf.arguments, [parse_quote!(Other), parse_quote!(u8)]);
+}
+
+#[test]
+fn fixed_capacity_text_is_recognized() {
+  let cases: Vec<(Type, &str)> = vec![
+    (parse_quote!(String), "text"),
+    (parse_quote!(heapless::String<8>), "fixed text"),
+    (parse_quote!(String<8>), "fixed text"),
+    (parse_quote!(String<N>), "fixed text"),
+    (parse_quote!(String<CAP>), "fixed text"),
+    (parse_quote!(ArrayString<8>), "fixed text"),
+    (parse_quote!(arrayvec::ArrayString<8>), "fixed text"),
+    (parse_quote!(tinyvec::ArrayString<[u8; 8]>), "fixed text"),
+  ];
+  for (ty, expected) in cases {
+    assert_eq!(
+      short(&read(ty.clone(), Recursive::Inferred)),
+      expected,
+      "{}",
+      quote::ToTokens::to_token_stream(&ty)
+    );
+  }
 }

@@ -120,7 +120,10 @@ fn length(g: &mut Gen, budget: Option<Budget>, len: Option<(usize, usize)>) -> (
   let most = budget.map_or(g.size(), |budget| budget.get() as usize);
   let n = match (budget, len) {
     (Some(budget), _) if budget.get() == 0 => 0,
-    (_, Some((lo, hi))) => usize::at(bits(g).into(), lo, hi.min(lo.max(most))),
+    (Some(_), Some((lo, hi))) => usize::at(bits(g).into(), lo, hi.min(lo.max(most))),
+    (None, Some((lo, hi))) => {
+      usize::at(bits(g).into(), lo, hi.min(lo.saturating_add(100).max(most)))
+    }
     // 0, 1, 2..4, 4..8, ..: each class as likely as the next, so that chains and wide values
     // both come up.
     (Some(_), None) => match below(g, most.ilog2() as usize + 2) {
@@ -217,8 +220,13 @@ pub fn text<C: FromIterator<char>>(
 ) -> C {
   let most = g.size().max(TEXT);
   let (lo, hi) = len.unwrap_or((0, most - 1));
-  let n = usize::at(bits(g).into(), lo, hi.min(lo.max(most)));
+  let n = usize::at(bits(g).into(), lo, hi.min(lo.saturating_add(100).max(most)));
   (0..n).map(|_| make(g)).collect()
+}
+
+/// An ASCII character, so every character fits in a single UTF-8 octet.
+pub fn ascii(g: &mut Gen) -> char {
+  char::from(u8::arbitrary(g) & 0x7f)
 }
 
 /// The bounds themselves come up one time in ten.

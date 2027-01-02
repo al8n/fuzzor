@@ -140,6 +140,16 @@ fn lengths_that_cannot_hold() {
     with(parse_quote!(ArrayVec<u8, 4>), Rules::default()),
     "say how many to make: `len = 0..=N`",
   );
+  refused(
+    with(parse_quote!(heapless::String<8>), Rules::default()),
+    "say how many to make: `len = 0..=N`",
+  );
+  refused(
+    with(parse_quote!(ArrayString<8>), Rules::default()),
+    "say how many to make: `len = 0..=N`",
+  );
+  assert!(with(parse_quote!(heapless::String<8>), len(parse_quote!(0..=8))).is_ok());
+  assert!(with(parse_quote!(ArrayString<8>), len(parse_quote!(0..=8))).is_ok());
 }
 
 #[test]
@@ -241,6 +251,12 @@ fn generic_sets_and_maps_bound_the_collection_itself() {
   assert!(
     values.contains(
       "IndexSet < K > : :: core :: iter :: FromIterator < K > + :: core :: iter :: Extend < K >"
+    ),
+    "{values}"
+  );
+  assert!(
+    values.contains(
+      "for < '__fuzzor_it > & '__fuzzor_it IndexSet < K > : :: core :: iter :: IntoIterator"
     ),
     "{values}"
   );
