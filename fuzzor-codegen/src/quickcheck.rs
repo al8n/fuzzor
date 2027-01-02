@@ -366,6 +366,9 @@ impl<'a> Emitter<'a> {
         let ty = &layer.ty;
         quote!(#rt::plain_text::<#ty>(#g))
       }
+      Kind::Text { fixed: true, .. } if each.is_empty() => {
+        quote!(#rt::text(#g, #len, #rt::ascii))
+      }
       Kind::Text { .. } => {
         let char = self.make(&a_char(), each, false, what);
         quote!(#rt::text(#g, #len, |#g: &mut #qc::Gen| #char))

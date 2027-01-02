@@ -531,6 +531,18 @@ fn main() {
     |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
   );
 
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct FixedLabel {
+        pub text: heapless::String<8>,
+      }
+    },
+    |item| {
+      rules(item, "text").len = expr(parse_quote!(0..=8));
+    },
+  );
+
   let path = Path::new(&env::var("OUT_DIR").unwrap()).join("words.rs");
   fs::write(path, out).unwrap();
 
@@ -1440,6 +1452,18 @@ fn write_arbitrary(out: &mut String) {
     },
     |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct FixedLabel {
+        pub text: heapless::String<8>,
+      }
+    },
+    |item| {
+      rules(item, "text").len = expr(parse_quote!(0..=8));
+    },
+  );
 }
 
 fn write_proptest(out: &mut String) {
@@ -2221,6 +2245,18 @@ fn write_proptest(out: &mut String) {
     },
     |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
   );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct FixedLabel {
+        pub text: heapless::String<8>,
+      }
+    },
+    |item| {
+      rules(item, "text").len = expr(parse_quote!(0..=8));
+    },
+  );
 }
 
 fn write_rand(out: &mut String) {
@@ -2976,5 +3012,17 @@ fn write_rand(out: &mut String) {
       }
     },
     |item| mark_unnamed_recursive(item, Some("Block"), 0, Recursive::Yes),
+  );
+
+  write(
+    parse_quote! {
+      #[derive(Clone, Debug, PartialEq)]
+      pub struct FixedLabel {
+        pub text: heapless::String<8>,
+      }
+    },
+    |item| {
+      rules(item, "text").len = expr(parse_quote!(0..=8));
+    },
   );
 }

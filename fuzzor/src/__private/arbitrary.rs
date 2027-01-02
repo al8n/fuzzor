@@ -45,6 +45,11 @@ pub fn character(u: &mut Unstructured<'_>) -> Result<char> {
   }
 }
 
+/// An ASCII character, so every character fits in a single UTF-8 octet.
+pub fn ascii(u: &mut Unstructured<'_>) -> Result<char> {
+  Ok(char::from(u8::arbitrary(u)? & 0x7f))
+}
+
 /// Cuts a slice of its own for a recursive place: field `k` of `n` (`following = n - k`) takes
 /// `left / (following + 2)`.
 pub fn part<'a>(u: &mut Unstructured<'a>, following: usize) -> Result<Unstructured<'a>> {

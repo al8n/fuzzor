@@ -494,3 +494,15 @@ fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
     );
   });
 }
+
+#[test]
+fn fixed_capacity_text_draws_ascii_only() {
+  let mut saw_non_empty = false;
+  for i in 0..1000u64 {
+    let data = bytes(i + 40_000, 64);
+    let v = FixedLabel::arbitrary(&mut Unstructured::new(&data)).unwrap();
+    assert!(v.text.0.is_ascii() && v.text.0.len() <= 8, "{v:?}");
+    saw_non_empty |= !v.text.0.is_empty();
+  }
+  assert!(saw_non_empty);
+}

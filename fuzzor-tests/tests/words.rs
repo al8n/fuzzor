@@ -299,3 +299,21 @@ fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
     }
   });
 }
+
+#[test]
+fn fixed_capacity_text_draws_ascii_only() {
+  let mut g = Gen::from_size_and_seed(64, 0xF1ED);
+  let mut saw_non_empty = false;
+  for _ in 0..1000 {
+    let v = FixedLabel::arbitrary(&mut g);
+    assert!(v.text.0.is_ascii() && v.text.0.len() <= 8, "{v:?}");
+    saw_non_empty |= !v.text.0.is_empty();
+    for smaller in v.shrink().take(16) {
+      assert!(
+        smaller.text.0.is_ascii() && smaller.text.0.len() <= 8,
+        "{smaller:?}"
+      );
+    }
+  }
+  assert!(saw_non_empty);
+}

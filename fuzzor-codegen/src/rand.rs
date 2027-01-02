@@ -358,9 +358,14 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared, what));
         quote!(#rt::array(#b, #r, #inner))
       }
-      Kind::Text { .. } => {
+      Kind::Text { fixed, .. } => {
         if each.is_empty() {
-          quote!(#rt::text(#b, #len, #r, #rt::character))
+          let ch = if *fixed {
+            quote!(#rt::ascii)
+          } else {
+            quote!(#rt::character)
+          };
+          quote!(#rt::text(#b, #len, #r, #ch))
         } else {
           let ch = self.make(&a_char(), each, false, what);
           quote!(#rt::text(#b, #len, #r, |#r: &mut #rng| #ch))

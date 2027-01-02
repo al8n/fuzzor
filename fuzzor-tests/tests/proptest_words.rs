@@ -420,3 +420,16 @@ fn indirect_exit_beats_foreign_cycle_in_both_variant_orders() {
     }
   });
 }
+
+#[test]
+fn fixed_capacity_text_draws_ascii_only() {
+  let mut runner = TestRunner::deterministic();
+  let strat = any::<FixedLabel>();
+  let mut saw_non_empty = false;
+  for _ in 0..1000 {
+    let v = strat.new_tree(&mut runner).unwrap().current();
+    assert!(v.text.0.is_ascii() && v.text.0.len() <= 8, "{v:?}");
+    saw_non_empty |= !v.text.0.is_empty();
+  }
+  assert!(saw_non_empty);
+}

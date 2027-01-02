@@ -13,7 +13,7 @@ pub mod arbitrary_words {
   };
 
   pub use super::GoodMarker;
-  use super::{ArrayVec, Even, IndexSet, ThinVec};
+  use super::{ArrayVec, Even, IndexSet, ThinVec, heapless};
 
   pub mod other {
     #[derive(Clone, Debug, PartialEq, fuzzor::ArbitraryArbitrary)]
@@ -96,7 +96,7 @@ pub mod proptest_words {
   };
 
   pub use super::GoodMarker;
-  use super::{ArrayVec, Even, IndexSet, ThinVec};
+  use super::{ArrayVec, Even, IndexSet, ThinVec, heapless};
 
   pub mod other {
     #[derive(Clone, Debug, PartialEq, fuzzor::ProptestArbitrary)]
@@ -151,7 +151,7 @@ pub mod rand_words {
   };
 
   pub use super::GoodMarker;
-  use super::{ArrayVec, Even, IndexSet, ThinVec};
+  use super::{ArrayVec, Even, IndexSet, ThinVec, heapless};
 
   pub mod other {
     #[derive(Clone, Debug, PartialEq, fuzzor::RandDistribution)]
@@ -222,6 +222,33 @@ use std::{
 
 /// Marker required only by `IntoIterator` on `&IndexSet<T, S>`.
 pub trait BorrowMarker {}
+
+/// Fixed-byte-capacity string matching `heapless::String<N>`'s UTF-8 capacity limit.
+pub mod heapless {
+  #[derive(Clone, Debug, PartialEq, Eq)]
+  pub struct String<const N: usize>(pub std::string::String);
+
+  impl<const N: usize> AsRef<str> for String<N> {
+    fn as_ref(&self) -> &str {
+      &self.0
+    }
+  }
+
+  impl<const N: usize> FromIterator<char> for String<N> {
+    fn from_iter<I: IntoIterator<Item = char>>(iter: I) -> Self {
+      let mut out = std::string::String::new();
+      for ch in iter {
+        assert!(
+          out.len() + ch.len_utf8() <= N,
+          "heapless::String<{N}> overflow at {} bytes adding {ch:?}",
+          out.len()
+        );
+        out.push(ch);
+      }
+      Self(out)
+    }
+  }
+}
 
 pub type SharedPtr<T> = Box<T>;
 

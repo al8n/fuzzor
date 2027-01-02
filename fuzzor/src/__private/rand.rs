@@ -254,6 +254,11 @@ pub fn character<R: Rng + ?Sized>(rng: &mut R) -> char {
   }
 }
 
+/// An ASCII character, so every character fits in a single UTF-8 octet.
+pub fn ascii<R: Rng + ?Sized>(rng: &mut R) -> char {
+  char::from(<StandardUniform as Distribution<u8>>::sample(&StandardUniform, rng) & 0x7f)
+}
+
 #[track_caller]
 pub fn range<R: Rng + ?Sized, T: Ranged>(rng: &mut R, range: impl RangeBounds<T>) -> T {
   let (lo, hi) = ends(&range);

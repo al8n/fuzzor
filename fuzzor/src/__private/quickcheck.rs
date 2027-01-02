@@ -224,6 +224,11 @@ pub fn text<C: FromIterator<char>>(
   (0..n).map(|_| make(g)).collect()
 }
 
+/// An ASCII character, so every character fits in a single UTF-8 octet.
+pub fn ascii(g: &mut Gen) -> char {
+  char::from(u8::arbitrary(g) & 0x7f)
+}
+
 /// The bounds themselves come up one time in ten.
 #[track_caller]
 pub fn range<T: Ranged>(g: &mut Gen, range: impl RangeBounds<T>) -> T {

@@ -393,8 +393,12 @@ impl<'a> Emitter<'a> {
         let inner = inside(self.make(inner, each, shared, marked, what));
         quote!(#rt::array(#field_budget, #inner))
       }
-      Kind::Text { .. } => {
-        let ch = self.make(&a_char(), each, false, false, what);
+      Kind::Text { fixed, .. } => {
+        let ch = if *fixed && each.is_empty() {
+          quote!(#rt::ascii())
+        } else {
+          self.make(&a_char(), each, false, false, what)
+        };
         let text_budget = if self.has_budget {
           quote!(::core::option::Option::Some(#b))
         } else {

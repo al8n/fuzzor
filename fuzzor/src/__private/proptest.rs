@@ -508,6 +508,11 @@ pub fn text<C: FromIterator<char> + fmt::Debug + 'static>(
     .boxed()
 }
 
+/// Strategy for an ASCII character, so every character fits in a single UTF-8 octet.
+pub fn ascii() -> BoxedStrategy<char> {
+  range('\0'..='\x7f')
+}
+
 /// Numbers and `char`s with a `proptest` range strategy.
 pub trait ProptestRanged: Ranged {
   fn strategy(lo: Self, hi: Self) -> BoxedStrategy<Self>;
